@@ -24,7 +24,9 @@ import { useFriendOverlaps } from "../../src/hooks/useFriendOverlaps";
 import { canReadTimetableImage } from "../../src/services/timetableOcrService";
 import { currentSemesterKey } from "../../src/services/widgetService";
 import { useTodayWidget } from "../../src/hooks/useTodayWidget";
-import { notify } from "../../src/utils/dialog";
+import { notify, confirmDialog } from "../../src/utils/dialog";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { loadTutorialStage } from "../../src/services/tutorialStore";
 import { friendlyErrorBody } from "../../src/utils/writeError";
 import { otherSessions, placedSessions, type ClassSession, type Day, type Period } from "../../src/types/timetable";
 import {
@@ -53,7 +55,35 @@ export default function HomeScreen() {
   const [selectedYear, setSelectedYear] = useState(getCurrentAcademicYear);
   const [selectedSemester, setSelectedSemester] = useState<Semester>(getCurrentSemester());
 
-  const { user } = useAuth();
+  const { user, schoolDomain, schoolReady } = useAuth();
+
+  // 対応校を 10 → 69 校に増やした（2026-11-28）。ストア版アプリの**初回起動**は内蔵の古い一覧（10校）で動くので、
+  // 一覧に無かった学校の人は「その他」を選んでいる。アップデートが当たった次の起動で、学校未選択の人に1回だけ聞く。
+  // はじめの設定（ポップアップ）が終わってから（重ねない）。2026-11-30 東洋大学で宣伝する前に
+  useFocusEffect(
+    useCallback(() => {
+      if (!user || !schoolReady || schoolDomain !== null) return;
+      let alive = true;
+      (async () => {
+        if ((await loadTutorialStage()) !== "done") return;
+        const KEY = "ichi:schoolListPrompt:2026-11";
+        try {
+          if (await AsyncStorage.getItem(KEY)) return;
+          await AsyncStorage.setItem(KEY, "1");
+        } catch { return; }
+        if (!alive) return;
+        confirmDialog(
+          t("school.listExpandedTitle"),
+          t("school.listExpandedBody"),
+          () => router.push("/onboarding?mode=school"),
+          { cancel: t("school.listExpandedLater"), ok: t("school.promptButton") },
+          { destructive: false }
+        );
+      })();
+      return () => { alive = false; };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, schoolReady, schoolDomain])
+  );
   const semesterKey: SemesterKey = `${selectedYear}-${selectedSemester}`;
 
   // 学期別セッションのローカルキャッシュ。Firestoreからは学期ごとに1回だけロードする。
