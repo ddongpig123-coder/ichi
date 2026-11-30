@@ -6,7 +6,7 @@
 > **11월 말 승인**을 목표로 당긴다 — **11/21 네이티브 동결 · 11/24 iOS 심사 제출 · 11/30 승인 목표**. 안드로이드는 Play 1.0.0 정식 공개 직후 1.1.0.
 > 11/30 까지 승인이 안 나면 아래 §3 의 12/12·12/19 일정이 예비로 살아 있다. 날짜별 할 일은 §3-0 과 [MY-TASKS](MY-TASKS.md).
 > 🎉 **2026-11-19 iOS 1.1.0 심사 제출 완료**(빌드 11 · 자동 출시) **+ 안드로이드 1.1.0 검토 전송 완료**(버전 코드 4, 관리형 게시 꺼짐 = 승인되면 자동 공개) → 승인되면 §4-2 순서(`STORE_LATEST` → 1.0.0 마지막 OTA → `app.json` 1.1.0, 플랫폼별로).
-> 📌 **다음 새 빌드 때 할 것**: N6 R8 · `android.hardware.screen.portrait` 를 `required=false` 로(Play 경고 — 1.0.0 부터 있던 것) · 그 밖에 1.1.0 동결 뒤 나온 네이티브 변경
+> 📌 **다음 새 빌드 = 1.1.1**(§4-3, 11/30 준비): 첫 실행 최신화 · `screen.portrait` required=false ✅ · `expo-image-manipulator` ✅. N6 R8 은 여전히 보류
 > 🔁 **2026-11-19 한 번 더 앞당김(준희)**: 홍보가 이미 「AI 시간표 읽기」를 선전 중이라 **오늘(11/19) 네이티브 동결 → 바로 release 빌드·제출**. N1~N5 실기기 확인 완료, 서버·웹·방침은 이미 최신, 데모 계정은 심사 메모로 해결(비울 필요 없음). 안드로이드도 Play 1.0.0 공개(11/17)로 지금 가능.
 > **이유(준희)**: 홍보를 병행 중이다. 홍보로 들어온 유저가 오래 남으려면 앱이 완성에 가까워야 한다.
 > → **심사 항목이 늘어 오래 걸리더라도 한 번에** 넣는다.
@@ -108,6 +108,27 @@ S7 강의검색·강의평 · S8 졸업요건 UI · S9 시간표 메이커 v2·�
 - 🔴 `STORE_LATEST` 에 **아직 스토어에 없는 버전**을 쓰면, 누르면 아무것도 못 받는 안내가 뜬다. iOS·Android 따로
 - 안드로이드가 1.0.0 으로 먼저 정식 공개되는 경우(11/14 진행 중)도 같은 방식 — 안드로이드 1.1.0 공개 날 `android` 만 바꾼다
 - `UpdatePrompt` 화면 확인(11/14, 임시 빌드): 표시·「あとで」 뒤 같은 날 다시 안 나옴·콘솔 오류 0
+
+## 4-3. 🆕 1.1.1 (2026-11-30 준비) — 새로 설치한 사람의 첫 실행을 최신으로
+**왜**: 스토어 앱의 첫 실행은 빌드에 내장된 JS(1.1.0 = 11/19 시점)로 돈다. 11/28 학교 69개·11/30 해외 대학을 OTA 로 냈지만
+새로 설치한 東洋 학생에겐 첫 실행에서 옛 목록(10개)이 보였다(11/30 준희). 임시 대응 #157(학교 미선택이면 1번 안내).
+**1.1.1 에 들어가는 것**
+- 내장 JS = 지금 master(학교 70개·S7·S8·피드백 4건 전부)
+- 첫 실행 최신화: 온보딩을 열 때 내장판이면 업데이트 확인(최대 4초) → 있으면 받아서(최대 15초) 재시작 — `src/hooks/useFirstLaunchUpdate.ts`.
+  `fallbackToCacheTimeout` 은 **매번** 실행을 늦추므로 안 쓴다
+- Android `screen.portrait` 필수 아님(`plugins/withPortraitFeatureOptional.js`, Play 경고) — prebuild 로 매니페스트 `required="false"` 확인
+- `expo-image-manipulator`(새 네이티브 부품) — 곧 OTA 로 낼 **게시판·쪽지 사진 첨부**의 축소·압축용. 🔴 코드에서 쓸 때는
+  `requireOptionalNativeModule("ExpoImageManipulator")` 로 확인(1.1.0 엔 없다 → 없으면 image-picker 의 quality 압축만)
+- 권한 변경 없음 · 심사 메모는 1.1.0 그대로(데모 계정·2025 秋)
+**순서** (1.1.0 때와 같다 — §4-2)
+1. `eas.json` release = `APP_VERSION_OVERRIDE 1.1.1`(✅ 이 PR), `app.json` 은 **1.1.0 그대로**(그래야 그 사이 OTA 가 1.1.0 사용자에게 간다)
+2. 준희: `eas build --profile release --platform ios` · `--platform android` → `eas submit`(iOS) / AAB 수동 업로드(Android)
+3. ASC 새 버전 1.1.1 + 「새로운 기능」 문안(아래) → 심사 제출 / Play 프로덕션 새 버전
+4. 공개되면 §4-2 그대로: `STORE_LATEST` 1.1.1 → 1.1.0 마지막 OTA → `app.json` 1.1.1·`eas.json` 덮어쓰기 정리
+**「새로운 기능」 문안**
+- ja: 対応大学を69校＋海外大学（交換留学生）に拡大／講義検索で曜日・時限から探す・同じ授業の友達・星の平均を表示／先生の名前でも検索／時間割は長押しで×をタップしてまとめて削除／友達の時間割を大きく表示／卒業要件の設定をたたんで見やすく
+- ko: 지원 대학 69곳 + 해외 대학(교환학생)으로 확대 / 강의 검색: 요일·교시로 찾기, 같은 수업 듣는 친구, 별점 평균 / 교수 이름으로도 검색 / 시간표 길게 눌러 × 로 삭제 / 친구 시간표 크게 보기 / 졸업요건 설정 접기
+- en: More universities (69 + overseas exchange students) / Course search by day & period, friends taking the course, average ratings / Search by instructor / Long-press to delete classes / Larger friend timetables / Tidier graduation settings
 
 ## 5. 위험과 대책
 
