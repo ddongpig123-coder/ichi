@@ -37,7 +37,7 @@ import {
 import { ENROLLMENT_YEAR, gradeFromAdmissionYear, getCurrentAcademicYear, getCurrentSemester } from "../src/data/semesterTimetables";
 import { HeaderBackButton } from "../src/components/common/ScreenHeader";
 import { DEPARTMENTS_BY_SCHOOL } from "../src/data/departments";
-import { SCHOOLS } from "../src/data/schools";
+import { SCHOOLS, OVERSEAS_DOMAIN } from "../src/data/schools";
 import { OPERATOR_CONTACT_EMAIL, binranMailUrl } from "../src/config/contact";
 import { notify } from "../src/utils/dialog";
 
@@ -46,9 +46,11 @@ const MEIJI_DOMAIN = MEIJI;
 
 // 学校レベルの対応状況。学部マスターは明治の全10学部を整備済み（商=配当表まで / 他9=区分のみ）。
 // 明治以外の学校・学校未設定のみ「準備中」。通信失敗など不明時は fail-open。
-type SchoolCoverage = "meiji" | "school" | "noschool";
+type SchoolCoverage = "meiji" | "school" | "noschool" | "overseas";
 function schoolCoverageOf(schoolDomain: string | null): SchoolCoverage {
   if (schoolDomain == null) return "noschool";
+  // 海外大学（交換留学生）: 卒業要件は在籍する海外大学の基準なので対象外。便覧の依頼も出さない
+  if (schoolDomain === OVERSEAS_DOMAIN) return "overseas";
   if (schoolDomain !== MEIJI_DOMAIN) return "school";
   return "meiji";
 }
@@ -580,7 +582,9 @@ export default function GraduationScreen() {
             <Ionicons name="construct-outline" style={styles.soonIcon} />
             <Text style={styles.soonTitle}>{t("grad.soonTitle")}</Text>
             <Text style={styles.soonBody}>
-              {coverage === "noschool"
+              {coverage === "overseas"
+                ? t("grad.soonOverseas")
+                : coverage === "noschool"
                 ? t("grad.soonNoSchool")
                 : coverage === "school"
                 ? t("grad.soonSchool")

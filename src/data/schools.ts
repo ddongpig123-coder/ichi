@@ -97,7 +97,13 @@ const MORE_SCHOOLS: School[] = [
   { domain: "fukuoka-u.ac.jp", nameJa: "福岡大学", nameKo: "후쿠오카대학" },
 ];
 
-export const SCHOOLS: School[] = [...FIRST_SCHOOLS, ...MORE_SCHOOLS];
+// 海外の大学から来ている交換留学生（2026-11-30 準熙）。日本の大学ではないので学校ごとの講義・卒業要件データは無い。
+// 選ぶと「交換留学生どうし」の掲示板になる（schools/overseas-exchange/...）。domain は掲示板の鍵なので変えない。
+// 日本の受け入れ大学の掲示板を使いたい人は、その大学を選べばよい（案内は一覧の下の注記）
+export const OVERSEAS_DOMAIN = "overseas-exchange";
+const OVERSEAS: School = { domain: OVERSEAS_DOMAIN, nameJa: "海外大学（交換留学生）", nameKo: "해외 대학(교환학생)" };
+
+export const SCHOOLS: School[] = [...FIRST_SCHOOLS, ...MORE_SCHOOLS, OVERSEAS];
 
 // 学校選択の検索: 日本語名・韓国語名・ドメイン（ローマ字: "meiji" 等）のどれかに含まれるか
 export function matchSchool(school: School, query: string): boolean {
