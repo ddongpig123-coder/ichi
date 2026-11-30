@@ -180,6 +180,7 @@ export default function OnboardingScreen() {
             </TouchableOpacity>
             {/* 卒業要件・講義データはまだ一部の学校だけ → 便覧を送ってもらえれば優先対応（2026-11-28 準熙） */}
             <Text style={styles.schoolNote}>{t("onboarding.schoolDataNote")}</Text>
+            <Text style={styles.schoolNote}>{t("onboarding.exchangeNote")}</Text>
 
           </>
         )}

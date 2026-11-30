@@ -55,6 +55,7 @@ const ja = {
   "onboarding.schoolSearch": "学校名で検索（例: 明治、meiji）",
   "onboarding.schoolNotFound": "見つかりませんでした。一覧にない学校は「その他」を選んでください",
   "onboarding.schoolDataNote": "卒業要件・講義データは一部の学校から順に追加しています。便覧（履修要項）を送っていただければ、その学校から優先して対応します。",
+  "onboarding.exchangeNote": "交換留学生の方: 通っている日本の大学を選ぶとその大学の掲示板が、「海外大学（交換留学生）」を選ぶと交換留学生どうしの掲示板が使えます。",
   "onboarding.start": "大学の森を始める",
 
   // アカウント
@@ -396,6 +397,7 @@ const ja = {
   "grad.soonSchool": "この学校の卒業要件データはまだ準備中です。",
   "grad.soonFaculty": "この学部の卒業要件データはまだ準備中です。",
   "grad.soonNoSchool": "先に学校を設定すると、対応状況が表示されます。",
+  "grad.soonOverseas": "交換留学生（海外大学）の卒業要件は、在籍している海外の大学の基準になるため対象外です。日本の大学の学部生として見たい場合は、その大学を選んでください。",
   "grad.soonSupported": "現在の対応：明治大学 全10学部（理工以外の9学部は科目配当表まで対応）",
   "grad.soonNote": "対応する学部・入学年度は順次追加予定です。",
   "grad.soonBrowse": "参考として商学部の基準で見る",
@@ -953,6 +955,7 @@ const ko: Record<TranslationKey, string> = {
   "onboarding.schoolSearch": "학교 이름으로 검색 (예: 메이지, meiji)",
   "onboarding.schoolNotFound": "찾지 못했어요. 목록에 없는 학교는 「기타」를 골라 주세요",
   "onboarding.schoolDataNote": "졸업요건·강의 데이터는 일부 학교부터 차례로 추가하고 있어요. 便覧(이수 요항)을 보내 주시면 그 학교부터 우선 대응할게요.",
+  "onboarding.exchangeNote": "교환학생이라면: 다니는 일본 대학을 고르면 그 대학 게시판을, 「해외 대학(교환학생)」을 고르면 교환학생끼리의 게시판을 쓸 수 있어요.",
   "onboarding.start": "대학의 숲 시작하기",
 
   "account.title": "계정",
@@ -1291,6 +1294,7 @@ const ko: Record<TranslationKey, string> = {
   "grad.soonSchool": "이 학교의 졸업요건 데이터는 아직 준비 중이에요.",
   "grad.soonFaculty": "이 학부의 졸업요건 데이터는 아직 준비 중이에요.",
   "grad.soonNoSchool": "먼저 학교를 설정하면 지원 여부가 표시돼요.",
+  "grad.soonOverseas": "교환학생(해외 대학)의 졸업요건은 재학 중인 해외 대학 기준이라 대상이 아니에요. 일본 대학 학부생으로 보고 싶다면 그 대학을 골라 주세요.",
   "grad.soonSupported": "현재 지원: 메이지대학 전 10학부(이공을 제외한 9학부는 과목 배당표까지 지원)",
   "grad.soonNote": "지원 학부·입학년도는 순차적으로 추가할 예정이에요.",
   "grad.soonBrowse": "참고로 상학부 기준으로 둘러보기",
