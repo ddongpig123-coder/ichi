@@ -894,6 +894,9 @@ const ja = {
   "school.promptBody":
     "学校を選ぶと、あなたの大学の掲示板が使えます。\nみんなの森・留学生の森とメッセージは今すぐ利用できます。",
   "school.promptButton": "学校を選択する",
+  "school.listExpandedTitle": "対応校が増えました",
+  "school.listExpandedBody": "東洋大学・立教大学・青山学院大学など69校から選べるようになりました。あなたの学校を選ぶと、学校の掲示板が使えます。",
+  "school.listExpandedLater": "あとで",
   // 所属していない学校の掲示板に書こうとしたとき（ルールが拒否した場合の案内）
   "school.writeBlocked":
     "この掲示板に投稿できるのは、その学校を選んだ人だけです。\nプロフィールから学校を変更できます。",
@@ -1771,6 +1774,9 @@ const ko: Record<TranslationKey, string> = {
   "school.promptBody":
     "학교를 선택하면 우리 대학 게시판을 쓸 수 있어요.\n모두의 숲·유학생의 숲과 쪽지는 지금 바로 이용 가능해요.",
   "school.promptButton": "학교 선택하기",
+  "school.listExpandedTitle": "지원 학교가 늘었어요",
+  "school.listExpandedBody": "도요대학·릿쿄대학·아오야마가쿠인대학 등 69개 학교 중에서 고를 수 있게 됐어요. 내 학교를 고르면 학교 게시판을 쓸 수 있어요.",
+  "school.listExpandedLater": "나중에",
   // 소속되지 않은 학교 게시판에 쓰려고 했을 때(규칙이 거부한 경우 안내)
   "school.writeBlocked":
     "이 게시판에 글을 쓸 수 있는 사람은 그 학교를 선택한 사람뿐입니다.\n프로필에서 학교를 변경할 수 있어요.",
