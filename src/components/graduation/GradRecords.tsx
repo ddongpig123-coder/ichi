@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity, TextInput, StyleSheet, Platform, Share } 
 import { Ionicons } from "@expo/vector-icons";
 import type { Theme } from "../../theme/themes";
 import type { TranslationKey } from "../../i18n/translations";
-import type { GradMaster } from "../../data/graduationMaster";
 import type { ZoneId } from "../../data/gradAllocationMeijiCommerce";
 import type { GradRecord, RecordStatus } from "../../utils/gradCalc";
 import type { TimetableSubject } from "../../services/gradRecordService";
@@ -11,12 +10,12 @@ import type { TimetableSubject } from "../../services/gradRecordService";
 const FAIL_COLOR = "#D9534F";
 const UNIT_CHOICES = [1, 2, 4];
 
-export interface Classified { zone: ZoneId; units: number }
+export interface Classified { zone: string; units: number }
 
 interface Props {
   theme: Theme;
   t: (key: TranslationKey) => string;
-  master: GradMaster;
+  zones: { id: string; nameJa: string }[]; // 区分の一覧（商学部は master.zones、他学部は便覧の区分）
   records: GradRecord[];
   suggestions: TimetableSubject[];
   timetableState: "loading" | "ready" | "none"; // none = 未ログイン等で読めない
@@ -47,9 +46,9 @@ function StatusIcon({ status, inverse = false }: { status: RecordStatus; inverse
 
 // 修得記録セクション（時間割からの候補 → 取得/不可/履修中、記録一覧、手動追加）
 export function GradRecords(p: Props) {
-  const { theme, t, master } = p;
+  const { theme, t, zones } = p;
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const zoneName = (id: string) => master.zones.find((z) => z.id === id)?.nameJa ?? id;
+  const zoneName = (id: string) => zones.find((z) => z.id === id)?.nameJa ?? id;
   const statusLabel: Record<RecordStatus, string> = {
     passed: t("grad.rec.passed"),
     failed: t("grad.rec.failed"),
@@ -145,7 +144,7 @@ export function GradRecords(p: Props) {
   function ZonePicker(props: { value: ZoneId | null; onChange: (z: ZoneId) => void }) {
     return (
       <View style={styles.pickWrap}>
-        {master.zones.map((z) => {
+        {zones.map((z) => {
           const on = props.value === z.id;
           return (
             <TouchableOpacity key={z.id} style={[styles.pickChip, on && styles.pickChipOn]} onPress={() => props.onChange(z.id as ZoneId)}>
