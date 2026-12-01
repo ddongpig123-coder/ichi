@@ -290,6 +290,10 @@ export default function GraduationScreen() {
     ? resolveZones(selBand, deptId, isRyugakusei)
     : null;
   const zoneBaseline = zoneCtx ? (zoneBaselines[zoneCtx] ?? {}) : {};
+  // 修得記録はこの画面の学部のものだけを数える（2026-11-30: 商学部以外にも記録を広げた）。
+  // 商学部の記録は ctx なし（従来どおり）、他学部は ctx = zoneCtx
+  const recCtx = isCommerce ? undefined : zoneCtx ?? undefined;
+  const ctxRecords = records.filter((r) => r.ctx === recCtx);
   // 科目配当表（CAN）: 総合数理・経営・農・法・政治経済・国際日本・文・情報コミュニケーション が整備済み（理工のみ未整備）。
   const allocCourses = selFaculty?.id === "interdisciplinary-math" && deptId
     ? INTERDISCIPLINARY_MATH_ALLOCATION[deptId] ?? null
@@ -310,6 +314,32 @@ export default function GraduationScreen() {
     : null;
   // 経営・法は学科/コースで専門科目を絞る（canDepartments を deptId で選択）。
   const gakkaFilter = selFaculty?.id === "management" || selFaculty?.id === "law" ? deptId : null;
+  // 他学部の科目 → 区分（便覧の科目配当表で。表記ゆれは NFKC・空白無視）。表に無い科目は利用者が区分を選ぶ
+  const allocIndex = useMemo(() => {
+    const m = new Map<string, { zone: string; units: number }>();
+    for (const c of allocCourses ?? []) {
+      const k = c.name.normalize("NFKC").replace(/\s+/g, "");
+      if (!m.has(k)) m.set(k, { zone: c.zone, units: c.units });
+    }
+    return m;
+  }, [allocCourses]);
+  const zoneClassify = useCallback(
+    (name: string): Classified | null => allocIndex.get(name.normalize("NFKC").replace(/\s+/g, "")) ?? null,
+    [allocIndex],
+  );
+  // 記録（取得済）で入った単位を区分ごとに。手入力（＋/−）の値に足して ZoneDiagnosis に渡す
+  const zoneFromRecords = useMemo(() => {
+    const sum: Record<string, number> = {};
+    if (isCommerce) return sum;
+    for (const r of ctxRecords) if (r.status === "passed") sum[r.zone] = (sum[r.zone] ?? 0) + r.units;
+    return sum;
+  }, [isCommerce, ctxRecords]);
+  const zoneShown = useMemo(() => {
+    const out: Record<string, number> = { ...zoneBaseline };
+    for (const [z, u] of Object.entries(zoneFromRecords)) out[z] = (out[z] ?? 0) + u;
+    return out;
+  }, [zoneBaseline, zoneFromRecords]);
+
   // CANの区分リスト＝要件マスターの区分（自由選択を除く）＋ 最低単位0で要件表に出ない区分（農の卒論関係など）。
   const canZones = useMemo(() => {
     const base = (resolvedZones?.zones ?? [])
@@ -359,11 +389,11 @@ export default function GraduationScreen() {
     () =>
       isCommerce
         ? {
-            calc: calcGrad(master, baseline, records, courseId, false),
-            projected: calcGrad(master, baseline, records, courseId, true),
+            calc: calcGrad(master, baseline, ctxRecords, courseId, false),
+            projected: calcGrad(master, baseline, ctxRecords, courseId, true),
           }
         : null,
-    [isCommerce, master, baseline, records, courseId],
+    [isCommerce, master, baseline, ctxRecords, courseId],
   );
   const calc = commerceCalc?.calc ?? null;
   const projected = commerceCalc?.projected ?? null;
@@ -394,10 +424,18 @@ export default function GraduationScreen() {
   // 記録の追加・状態変更 → どの区分に何単位入ったかを表示
   const zoneLabel = (id: string) => master.zones.find((z) => z.id === id)?.nameJa ?? id;
   function applyRecords(next: GradRecord[], subject: string, status: RecordStatus) {
-    const before = calcGrad(master, baseline, records, courseId, false);
-    const after = calcGrad(master, baseline, next, courseId, false);
-    const ds = diffZones(before, after);
     setRecords(next);
+    if (!isCommerce) {
+      // 他学部: どの区分に何単位入ったかだけ出す（区分の判定は ZoneDiagnosis が手入力と合わせて行う）
+      const rec = next.filter((r) => r.ctx === recCtx).find((r) => r.name === subject);
+      if (status === "inProgress") setDelta(`${subject}：${t("grad.rec.deltaPlanned")}`);
+      else if (status === "failed" || !rec) setDelta(`${subject}：${t("grad.rec.deltaNone")}`);
+      else setDelta(`${subject} → ${zoneLabelAny(rec.zone)} +${rec.units}`);
+      return;
+    }
+    const before = calcGrad(master, baseline, ctxRecords, courseId, false);
+    const after = calcGrad(master, baseline, next.filter((r) => r.ctx === recCtx), courseId, false);
+    const ds = diffZones(before, after);
     if (status === "inProgress") {
       setDelta(`${subject}：${t("grad.rec.deltaPlanned")}`);
     } else if (ds.length === 0) {
@@ -411,8 +449,14 @@ export default function GraduationScreen() {
       setDelta(`${subject} → ${parts.join(" / ")}`);
     }
   }
+  // 区分名（商学部は master、他学部は便覧の区分）
+  const zoneLabelAny = (id: string) =>
+    (isCommerce ? master.zones : resolvedZones?.zones ?? []).find((z) => z.id === id)?.nameJa ?? id;
   function addRecord(r: Omit<GradRecord, "id" | "createdAt">) {
-    const rec: GradRecord = { ...r, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now() };
+    const rec: GradRecord = {
+      ...r, ...(recCtx ? { ctx: recCtx } : {}),
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now(),
+    };
     applyRecords([...records, rec], r.name, r.status);
   }
   function setRecordStatus(id: string, status: RecordStatus) {
@@ -430,7 +474,7 @@ export default function GraduationScreen() {
   }
 
   // 時間割の候補のうち、まだ記録していないもの（同じ学期・同じ科目名で判定）
-  const recordedKeys = new Set(records.map((r) => `${r.name}|${r.semesterKey ?? ""}`));
+  const recordedKeys = new Set(ctxRecords.map((r) => `${r.name}|${r.semesterKey ?? ""}`));
   const suggestions = ttSubjects.filter((s) => !recordedKeys.has(`${s.name}|${s.semesterKey}`));
 
   function goBack() {
@@ -683,9 +727,29 @@ export default function GraduationScreen() {
               theme={theme}
               t={t}
               master={resolvedZones}
-              baseline={zoneBaseline}
+              baseline={zoneShown}
               onStep={stepZone}
               hasAllocation={!!allocCourses}
+            />
+
+            {/* 修得記録（2026-11-30〜 商学部以外も）: 時間割の科目を「取得済」にすると配当表の区分に入る。
+                表に無い科目は区分を選んで追加。手入力（＋/−）は過去ぶんの合計用としてそのまま */}
+            <GradRecords
+              theme={theme}
+              t={t}
+              zones={resolvedZones.zones.map((z) => ({ id: z.id, nameJa: z.nameJa }))}
+              records={ctxRecords}
+              suggestions={suggestions}
+              timetableState={ttState}
+              classify={zoneClassify}
+              delta={delta}
+              onAdd={addRecord}
+              onStatus={setRecordStatus}
+              onDelete={deleteRecord}
+              canToggleOwn={() => false}
+              onToggleOwn={toggleOwn}
+              exportBackup={() => serializeGradState({ version: 2, records, baseline, courseId, zoneBaselines, ui: uiState })}
+              importBackup={importBackup}
             />
 
             {/* 必修科目（配当表の必修を整備済みの学部のみ） */}
@@ -803,8 +867,8 @@ export default function GraduationScreen() {
         <GradRecords
           theme={theme}
           t={t}
-          master={master}
-          records={records}
+          zones={master.zones.map((z) => ({ id: z.id, nameJa: z.nameJa }))}
+          records={ctxRecords}
           suggestions={suggestions}
           timetableState={ttState}
           classify={classify}
