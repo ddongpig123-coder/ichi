@@ -1,5 +1,6 @@
 import type { Course } from "../types/course";
 import type { Day, Period } from "../types/timetable";
+import { scoreSlots } from "./timetableScore";
 
 // ============================================================
 // 時間割メーカー（自動作成）のコアロジック — RN 非依存の純関数群。
@@ -54,13 +55,18 @@ export interface WizardConstraints {
   requiredKeys: string[]; // 必ず含めるユニットの key
   minCredits: number;
   maxCredits: number;
-  maxResults?: number; // 返す組み合わせの上限（既定 30）
+  maxResults?: number; // 集める組み合わせの上限（既定 300）。画面は並べ替えてから上位だけ出す
 }
 
 export interface WizardResult {
   units: CourseUnit[];
   totalCredits: number;
   gapCount: number; // 各曜日の最初〜最後のコマ間に空くコマ数の合計（少ないほど詰まった時間割）
+  // v2 のバッジ・並べ替え用（docs/TIMETABLE-MAKER-V2.md [4]）。計算は timetableScore と共通
+  firstPeriodCount: number; // 1限の授業がある日数
+  dayCount: number; // 登校日数
+  hasSaturday: boolean;
+  score: number; // 時間割スコア（0〜100。高いほど余裕）
 }
 
 export interface WizardOutcome {
@@ -69,28 +75,37 @@ export interface WizardOutcome {
   truncated: boolean; // 探索打ち切り（結果上限/ノード上限に到達）
 }
 
-// 空きコマ（同じ曜日で授業の間に空く時限）の合計。ランキングの2次キー。
-function countGaps(units: CourseUnit[]): number {
-  const byDay = new Map<Day, number[]>();
-  for (const u of units)
-    for (const s of u.slots) {
-      const arr = byDay.get(s.day) ?? [];
-      arr.push(s.period);
-      byDay.set(s.day, arr);
-    }
-  let gaps = 0;
-  for (const periods of byDay.values()) {
-    if (periods.length < 2) continue;
-    periods.sort((a, b) => a - b);
-    gaps += periods[periods.length - 1] - periods[0] + 1 - periods.length;
-  }
-  return gaps;
+/** 画面に出す組み合わせの上限 */
+export const WIZARD_RESULT_LIMIT = 30;
+
+// 並べ替え（v2 の並べ替えチップ）。既定は「登校日が少ない → 空きコマが少ない」（2026-11-05 準熙）
+export type WizardSort = "days" | "gaps" | "firstPeriod" | "credits";
+
+export function sortWizardResults(results: readonly WizardResult[], sort: WizardSort): WizardResult[] {
+  const by: Record<WizardSort, (a: WizardResult, b: WizardResult) => number> = {
+    days: (a, b) => a.dayCount - b.dayCount || a.gapCount - b.gapCount || b.score - a.score,
+    gaps: (a, b) => a.gapCount - b.gapCount || a.dayCount - b.dayCount || b.score - a.score,
+    firstPeriod: (a, b) => a.firstPeriodCount - b.firstPeriodCount || a.dayCount - b.dayCount || a.gapCount - b.gapCount,
+    credits: (a, b) => b.totalCredits - a.totalCredits || a.gapCount - b.gapCount || a.dayCount - b.dayCount,
+  };
+  return [...results].sort(by[sort]);
+}
+
+function metricsFor(units: CourseUnit[]) {
+  const sc = scoreSlots(units.flatMap((u) => u.slots));
+  return {
+    gapCount: sc?.gapCount ?? 0,
+    firstPeriodCount: sc?.firstPeriodCount ?? 0,
+    dayCount: sc?.dayCount ?? 0,
+    hasSaturday: sc?.hasSaturday ?? false,
+    score: sc?.score ?? 100,
+  };
 }
 
 const MAX_NODES = 200000; // 組み合わせ爆発の保険（候補が多すぎても固まらない）
 
 export function generateTimetables(units: CourseUnit[], c: WizardConstraints): WizardOutcome {
-  const maxResults = c.maxResults ?? 30;
+  const maxResults = c.maxResults ?? 300;
   // 詰まった時間割を先に見つけやすいよう、任意ユニットは単位数の多い順に試す。
   const required = units.filter((u) => c.requiredKeys.includes(u.key));
   const optional = units
@@ -110,7 +125,8 @@ export function generateTimetables(units: CourseUnit[], c: WizardConstraints): W
   }
   if (baseCredits > c.maxCredits) return { results: [], requiredConflict: false, truncated: false };
 
-  const collectCap = Math.max(maxResults * 3, 60); // 少し多めに集めてから並べ替え・上位抽出
+  // 並べ替えは画面のチップで変わるので、ここでは多めに集めて全部返す（上位の切り出しは画面側）
+  const collectCap = maxResults;
   const results: WizardResult[] = [];
   const chosen: CourseUnit[] = [];
   let nodes = 0;
@@ -127,7 +143,8 @@ export function generateTimetables(units: CourseUnit[], c: WizardConstraints): W
   const record = (credits: number) => {
     if (credits < c.minCredits || credits > c.maxCredits) return;
     const all = [...required, ...chosen];
-    results.push({ units: all, totalCredits: credits, gapCount: countGaps(all) });
+    if (all.length === 0) return; // 授業が 1 つも無い「組み合わせ」は出さない
+    results.push({ units: all, totalCredits: credits, ...metricsFor(all) });
   };
 
   const dfs = (i: number, credits: number) => {
@@ -153,7 +170,36 @@ export function generateTimetables(units: CourseUnit[], c: WizardConstraints): W
   };
   dfs(0, baseCredits);
 
-  // ランキング: 単位数が多い順（範囲内で詰まった時間割）→ 空きコマ少ない順。
-  results.sort((a, b) => b.totalCredits - a.totalCredits || a.gapCount - b.gapCount);
-  return { results: results.slice(0, maxResults), requiredConflict: false, truncated };
+  return { results, requiredConflict: false, truncated };
+}
+
+export interface TargetOutcome extends WizardOutcome {
+  widened: boolean; // ±2 で 0 件だったので ±4 に広げた
+  overTarget: boolean; // 必須だけで目標 +4 を超えている（広げても 0 件になる原因）
+}
+
+/**
+ * 目標単位 1 つから作る（v2: 利用者には数字 1 つだけ聞く）。
+ * 内部では 目標±2 で探し、0 件なら ±4 に広げてもう一度だけ探す。
+ */
+export function generateForTarget(
+  units: CourseUnit[],
+  requiredKeys: string[],
+  target: number
+): TargetOutcome {
+  const run = (spread: number) =>
+    generateTimetables(units, {
+      requiredKeys,
+      minCredits: Math.max(0, target - spread),
+      maxCredits: target + spread,
+    });
+  const requiredCredits = units
+    .filter((u) => requiredKeys.includes(u.key))
+    .reduce((sum, u) => sum + u.credits, 0);
+  const first = run(2);
+  if (first.requiredConflict || first.results.length > 0) {
+    return { ...first, widened: false, overTarget: false };
+  }
+  const wide = run(4);
+  return { ...wide, widened: wide.results.length > 0, overTarget: requiredCredits > target + 4 };
 }

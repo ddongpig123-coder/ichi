@@ -33,6 +33,8 @@ import {
   groupCourseUnits,
   courseUnitKey,
   generateTimetables,
+  sortWizardResults,
+  WIZARD_RESULT_LIMIT,
   type CourseUnit,
   type WizardOutcome,
   type WizardResult,
@@ -211,7 +213,8 @@ export default function TimetableWizardScreen() {
         minCredits,
         maxCredits,
       });
-      setOutcome(out);
+      // ロジック側は並べ替え前の全件を返すようになった（v2 準備）。今の画面は従来どおり「単位が多い順」の上位だけ出す
+      setOutcome({ ...out, results: sortWizardResults(out.results, "credits").slice(0, WIZARD_RESULT_LIMIT) });
       setGenerating(false);
     }, 0);
   }
