@@ -33,6 +33,7 @@ export interface Report {
 export interface ReportSnapshot {
   title: string | null; // 最大 100 字
   body: string | null; // 最大 2000 字
+  images?: string[]; // 添付写真の Storage パス（2026-12-01〜）
 }
 
 // 通報理由の表示ラベル（UI文字列は日本語のみ）

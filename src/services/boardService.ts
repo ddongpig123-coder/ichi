@@ -67,7 +67,8 @@ export async function createPost(
   authorUid: string,
   title: string,
   body: string,
-  tag: string | null = null
+  tag: string | null = null,
+  images: string[] = []
 ): Promise<string> {
   // 本体と検索索引を1つのバッチで書く（片方だけ残ることがない）。
   const ref = doc(postsCol(schoolDomain, boardId));
@@ -82,6 +83,7 @@ export async function createPost(
       commentCount: 0,
       createdAt: serverTimestamp(),
       ...(tag ? { tag } : {}),
+      ...(images.length ? { images } : {}),
     },
     schoolPostIndexDoc(schoolDomain, ref.id),
     buildPostIndex(boardId, authorUid, title, body)

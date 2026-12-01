@@ -32,8 +32,10 @@ async function takeSnapshot(targetPath: string): Promise<ReportSnapshot | null> 
     // 投稿 = title/body、コメント = body、メッセージ・講義レビュー = text
     const title = clip(d.title, SNAPSHOT_TITLE_MAX);
     const body = clip(d.body ?? d.text, SNAPSHOT_BODY_MAX);
-    if (!title && !body) return null;
-    return { title, body };
+    // 添付写真のパスも残す（消されても運営が Storage で確認できるように。写真は削除しない — storage.rules）
+    const images = Array.isArray(d.images) ? d.images.filter((x: unknown) => typeof x === "string").slice(0, 4) : [];
+    if (!title && !body && images.length === 0) return null;
+    return { title, body, ...(images.length ? { images } : {}) };
   } catch {
     // 写しが取れなくても通報そのものは止めない
     return null;

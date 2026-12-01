@@ -387,7 +387,14 @@ service cloud.firestore {
         && d.get('commentCount', 0) == 0
         && d.get('viewCount', 0) == 0
         && d.get('deleted', false) == false
+        && isValidImages(d)
         && isValidAnonymity();
+    }
+
+    // 添付写真（2026-12-01〜）: Storage のパス（uploads/{uid}/...）を最大 4 つ。無ければ何も見ない。
+    // パスの形は表示側（imageAttachService.isAttachPath）でも確かめて、外部 URL は読みに行かない。
+    function isValidImages(d) {
+      return !('images' in d) || (d.images is list && d.images.size() <= 4);
     }
 
     // 検索索引(postIndex)の検証。grams は makePostGrams（src/utils/ngram.ts）が作る。
@@ -625,6 +632,7 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         allow create: if isSignedIn()
           && request.resource.data.senderUid == request.auth.uid
+          && isValidImages(request.resource.data)
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         allow update, delete: if false; // 送信済みメッセージは改変・物理削除不可
       }

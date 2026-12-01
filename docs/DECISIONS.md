@@ -88,6 +88,17 @@
 | ✅ | **하루 2~3개, 8~24시(일본 시간) 사이 랜덤 시각** 게시 — 매일 같은 시각이면 사람 글처럼 안 보인다 | [CONTENT-OPS §3-3](CONTENT-OPS.md) |
 | ✅ | **AI 글은 Claude API 대신 Claude 구독으로 생성** — 매주 예약된 Claude Code 세션이 20개를 써서 비공개 저장소에 올리면 Actions가 대기 목록에 넣는다. **추가 비용 0원** (준희, 비용 이유). API 생성 기능은 지우지 않고 꺼 둠 | [CONTENT-OPS §9](CONTENT-OPS.md) |
 
+## 2026-12-01 (게시판·쪽지 사진 첨부)
+
+| | 결정 | 상세 |
+|---|---|---|
+| ✅ | **게시판(학교·숲) 글과 쪽지에 사진 첨부** — 글은 최대 4장(본문은 여전히 필수), 쪽지는 사진 버튼으로 골라 바로 전송(사진만 보내기 가능). **OTA 로 낸다**(사진 고르는 부품 expo-image-picker 는 1.1.0 에 이미 있음. 1.0.0 앱은 OTA 를 안 받으니 무관) | `imageAttachService` · `AttachPicker` · `AttachedImages` |
+| ✅ | **사진은 등록 계정만**(익명 게스트는 안내 → 계정 화면). 익명 이미지 투고는 악용 위험이 커서 — 앱과 `storage.rules` 둘 다에서 막는다 | `storage.rules` |
+| ✅ | 저장 = **Firebase Storage `uploads/{uid}/{파일}`**. 본인 폴더만·5MB 미만·이미지(JPEG/PNG/WebP/GIF/HEIC)만·**SVG 금지**·**덮어쓰기/삭제 금지**(글과 같이 법적 대응용으로 남김). 읽기는 로그인한 사람 | 에뮬레이터 규칙 테스트 16건 통과 |
+| ✅ | 글·쪽지에는 **URL 이 아니라 Storage 경로**를 저장하고, 표시할 때 경로 형식(`uploads/{uid}/{파일}`)을 확인한 뒤에만 읽는다 — 외부 URL(추적 픽셀) 차단. Firestore 규칙은 `images` 가 **목록이고 4개 이하**인지만 본다 | SECURITY-1.1 §8 과 같은 생각 · `firestore.rules isValidImages` |
+| ✅ | 줄이기: 1.1.1(expo-image-manipulator 내장)부터 긴 변 1600px·JPEG 70%. 1.1.0 은 고를 때 화질 60% 로만 줄인다. 웹은 canvas 로 다시 그림(위치정보 Exif 도 빠짐) | |
+| 🔴 | **준희가 할 일 순서**: ① Firebase 콘솔에서 **Storage 켜기**(한 번만) → ② PR 머지 → ③ `npm run deploy:rules`(이제 Firestore + Storage 규칙을 같이 배포) → ④ `npm run ota` → ⑤ App Store Connect 「앱 개인정보」에 **사진 또는 동영상 / 앱 기능 / 사용자와 연결 / 추적 아님** 게시 + 방침 웹 공개본 갱신(`npm run deploy:web` · gh-pages 복사) | 순서 중요: 규칙보다 OTA 가 먼저 나가면 업로드가 실패한다(Storage 기본은 전부 거부) |
+
 ## 2026-11-30 (東洋大学 홍보)
 
 | | 결정 | 상세 |

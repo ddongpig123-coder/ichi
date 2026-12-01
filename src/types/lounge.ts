@@ -101,6 +101,8 @@ export interface LoungePost {
   // 「本当にコメントが増減したか」を確かめるためだけに置く値（docs/SECURITY-1.1.md §7）。
   // 表示には使わない。古い投稿には無い（段階1の規則は無くても通す）。
   lastCommentId?: string;
+  // 添付写真（Storage のパス。最大4枚。2026-12-01〜）
+  images?: string[];
   likeCount: number;
   createdAt: number;
   deleted?: boolean;

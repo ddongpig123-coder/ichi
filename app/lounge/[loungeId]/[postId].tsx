@@ -50,6 +50,7 @@ import LoadError from "../../../src/components/common/LoadError";
 import { LOUNGES, isQaLounge, loungeLabel, type LoungeId, type LoungePost, type LoungeComment } from "../../../src/types/lounge";
 import { qaTagLabel } from "../../../src/types/board";
 import { offerPushAfter } from "../../../src/components/push/offerPush";
+import AttachedImages from "../../../src/components/attach/AttachedImages";
 
 const BEST_COLOR = "#E0A500"; // ベストアンサー（金）。学校の投稿詳細と同じ
 
@@ -582,6 +583,7 @@ export default function LoungePostDetailScreen() {
           </View>
           <View style={styles.divider} />
           <Text style={styles.postBody}>{post.body}</Text>
+          <AttachedImages paths={post.images} />
           <View style={styles.actionRow}>
             <TouchableOpacity
               style={[styles.likeBtn, liked && styles.likeBtnActive]}
