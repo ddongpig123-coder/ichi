@@ -176,30 +176,41 @@ export function generateTimetables(units: CourseUnit[], c: WizardConstraints): W
 export interface TargetOutcome extends WizardOutcome {
   widened: boolean; // ±2 で 0 件だったので ±4 に広げた
   overTarget: boolean; // 必須だけで目標 +4 を超えている（広げても 0 件になる原因）
+  // 候補が足りず目標に届かないので、届く範囲でいちばん単位の多い組み合わせを返した
+  //（[3] を飛ばして必須だけで作っても結果が出るように — MAKER-V2 [3]）
+  short: boolean;
 }
 
 /**
  * 目標単位 1 つから作る（v2: 利用者には数字 1 つだけ聞く）。
  * 内部では 目標±2 で探し、0 件なら ±4 に広げてもう一度だけ探す。
+ * それでも 0 件で、原因が「候補が足りない」なら、目標より少ない単位で組める中から多いものを返す。
  */
 export function generateForTarget(
   units: CourseUnit[],
   requiredKeys: string[],
   target: number
 ): TargetOutcome {
-  const run = (spread: number) =>
-    generateTimetables(units, {
-      requiredKeys,
-      minCredits: Math.max(0, target - spread),
-      maxCredits: target + spread,
-    });
+  const run = (spread: number, minCredits = Math.max(0, target - spread), maxResults?: number) =>
+    generateTimetables(units, { requiredKeys, minCredits, maxCredits: target + spread, maxResults });
   const requiredCredits = units
     .filter((u) => requiredKeys.includes(u.key))
     .reduce((sum, u) => sum + u.credits, 0);
   const first = run(2);
   if (first.requiredConflict || first.results.length > 0) {
-    return { ...first, widened: false, overTarget: false };
+    return { ...first, widened: false, overTarget: false, short: false };
   }
   const wide = run(4);
-  return { ...wide, widened: wide.results.length > 0, overTarget: requiredCredits > target + 4 };
+  const overTarget = requiredCredits > target + 4;
+  if (wide.results.length > 0 || overTarget) {
+    return { ...wide, widened: wide.results.length > 0, overTarget, short: false };
+  }
+  // 目標に届かない: 下限を外して集め、いちばん多い単位から 2 単位以内のものだけ残す
+  const any = run(4, 0, SHORT_COLLECT);
+  const best = any.results.reduce((max, r) => Math.max(max, r.totalCredits), 0);
+  const results = any.results.filter((r) => r.totalCredits >= best - 2);
+  return { ...any, results, widened: false, overTarget: false, short: results.length > 0 };
 }
+
+// 下限なしで集めるときは小さい組み合わせも数に入るので、多めに集めてから上を切り出す
+const SHORT_COLLECT = 2000;

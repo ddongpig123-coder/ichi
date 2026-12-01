@@ -13,6 +13,8 @@ import TimeTable from "../../src/components/timetable/TimeTable";
 import SessionFormModal, { type SessionFormValue } from "../../src/components/timetable/SessionFormModal";
 import OtherSessionsRow, { OTHER_ROW_HEIGHT } from "../../src/components/timetable/OtherSessionsRow";
 import VisibilitySelector from "../../src/components/timetable/VisibilitySelector";
+import ScoreBadge from "../../src/components/timetable/ScoreBadge";
+import { scoreSessions } from "../../src/utils/timetableScore";
 import FriendsList from "../../src/components/friends/FriendsList";
 import {
   getTimetable,
@@ -141,6 +143,8 @@ export default function HomeScreen() {
   );
 
   const sessions = sessionsMap[semesterKey] ?? [];
+  // 時間割スコア（I-1）。表に置いた授業だけで計算し、授業が 1 つも無ければ出さない
+  const score = useMemo(() => scoreSessions(sessions), [sessions]);
   const visibility = visibilityMap[semesterKey] ?? "friends";
 
   // iPhone のホーム画面ウィジェット（N4）: 今の学期の時間割（とよく使う友達の時間割）を読んだ・保存したら渡す。
@@ -298,11 +302,21 @@ export default function HomeScreen() {
       )}
 
       {/* 曜日・時限の無い授業（集中講義・オンデマンド・メディア）は表に置けないので、この欄に（I-8） */}
-      <OtherSessionsRow
-        sessions={otherSessions(sessions)}
-        onPressSession={(session) => setTarget({ day: null, period: null, session })}
-        onAdd={() => setTarget({ day: null, period: null })}
-      />
+      <View style={styles.otherRowWrap}>
+        <View style={styles.otherRowMain}>
+          <OtherSessionsRow
+            sessions={otherSessions(sessions)}
+            onPressSession={(session) => setTarget({ day: null, period: null, session })}
+            onAdd={() => setTarget({ day: null, period: null })}
+          />
+        </View>
+        {/* 時間割スコア: タップで減点の内訳。行の高さは変えない（表の高さを奪わない） */}
+        {score && (
+          <View style={styles.scoreSlot}>
+            <ScoreBadge score={score} compact />
+          </View>
+        )}
+      </View>
 
       <View style={styles.actionRow}>
         <TouchableOpacity
@@ -362,6 +376,16 @@ function makeStyles(theme: Theme) {
     },
     undoText: { flex: 1, color: "#fff", fontSize: 13 },
     undoBtnText: { color: "#64D2FF", fontSize: 13, fontWeight: "800" },
+    otherRowWrap: { flexDirection: "row", alignItems: "stretch" },
+    otherRowMain: { flex: 1, minWidth: 0 },
+    scoreSlot: {
+      height: OTHER_ROW_HEIGHT,
+      justifyContent: "center",
+      paddingRight: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.border,
+      backgroundColor: theme.background,
+    },
     emptyHint: {
       position: "absolute",
       top: 0,
