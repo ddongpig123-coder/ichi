@@ -119,16 +119,19 @@ S7 강의검색·강의평 · S8 졸업요건 UI · S9 시간표 메이커 v2·�
 - Android `screen.portrait` 필수 아님(`plugins/withPortraitFeatureOptional.js`, Play 경고) — prebuild 로 매니페스트 `required="false"` 확인
 - `expo-image-manipulator`(새 네이티브 부품) — 곧 OTA 로 낼 **게시판·쪽지 사진 첨부**의 축소·압축용. 🔴 코드에서 쓸 때는
   `requireOptionalNativeModule("ExpoImageManipulator")` 로 확인(1.1.0 엔 없다 → 없으면 image-picker 의 quality 압축만)
-- 권한 변경 없음 · 심사 메모는 1.1.0 그대로(데모 계정·2025 秋)
+- 🆕 **사진 권한 문구 변경**(#163 — 「掲示板・メッセージに写真を添付」 추가). 권한 자체는 그대로
+- 🆕 내장 JS 에 12/01 분(게시판·쪽지 사진 첨부 #163 · 튜토리얼 「친구 2명 초대」)도 들어간다 — 빌드는 그 PR 머지 뒤에
+- 심사 메모: 1.1.0 그대로(데모 계정·2025 秋) + 한 줄 추가 — *"Users with a registered account can attach photos to posts and messages. Photos are subject to the same report/block tools as text (reports keep a copy of the photo paths), and guests cannot upload."*
+- 🆕 **키워드 교체**: [STORE-LISTING 「Keywords — 1.1.1 案」](STORE-LISTING.md) (ja + English (U.S.))
 **순서** (1.1.0 때와 같다 — §4-2)
 1. `eas.json` release = `APP_VERSION_OVERRIDE 1.1.1`(✅ 이 PR), `app.json` 은 **1.1.0 그대로**(그래야 그 사이 OTA 가 1.1.0 사용자에게 간다)
 2. 준희: `eas build --profile release --platform ios` · `--platform android` → `eas submit`(iOS) / AAB 수동 업로드(Android)
 3. ASC 새 버전 1.1.1 + 「새로운 기능」 문안(아래) → 심사 제출 / Play 프로덕션 새 버전
 4. 공개되면 §4-2 그대로: `STORE_LATEST` 1.1.1 → 1.1.0 마지막 OTA → `app.json` 1.1.1·`eas.json` 덮어쓰기 정리
 **「새로운 기능」 문안**
-- ja: 対応大学を69校＋海外大学（交換留学生）に拡大／講義検索で曜日・時限から探す・同じ授業の友達・星の平均を表示／先生の名前でも検索／時間割は長押しで×をタップしてまとめて削除／友達の時間割を大きく表示／卒業要件の設定をたたんで見やすく
-- ko: 지원 대학 69곳 + 해외 대학(교환학생)으로 확대 / 강의 검색: 요일·교시로 찾기, 같은 수업 듣는 친구, 별점 평균 / 교수 이름으로도 검색 / 시간표 길게 눌러 × 로 삭제 / 친구 시간표 크게 보기 / 졸업요건 설정 접기
-- en: More universities (69 + overseas exchange students) / Course search by day & period, friends taking the course, average ratings / Search by instructor / Long-press to delete classes / Larger friend timetables / Tidier graduation settings
+- ja: 掲示板・メッセージに写真を添付できるように／授業の情報にキャンパスを表示／商学部以外の学部も、時間割の科目から卒業要件の「取得済」を記録／対応大学を69校＋海外大学（交換留学生）に拡大／講義検索で曜日・時限から探す・同じ授業の友達・星の平均を表示／先生の名前でも検索／時間割は長押しで×をタップしてまとめて削除／友達の時間割を大きく表示／卒業要件の設定をたたんで見やすく
+- ko: 게시판·쪽지에 사진 첨부 / 수업 정보에 캠퍼스 표시 / 상학부 외 학부도 시간표 과목으로 졸업요건 「取得済」 기록 / 지원 대학 69곳 + 해외 대학(교환학생)으로 확대 / 강의 검색: 요일·교시로 찾기, 같은 수업 듣는 친구, 별점 평균 / 교수 이름으로도 검색 / 시간표 길게 눌러 × 로 삭제 / 친구 시간표 크게 보기 / 졸업요건 설정 접기
+- en: Attach photos to posts and messages / Campus shown in class info / Graduation credits from your timetable for every faculty / More universities (69 + overseas exchange students) / Course search by day & period, friends taking the course, average ratings / Search by instructor / Long-press to delete classes / Larger friend timetables / Tidier graduation settings
 
 ## 5. 위험과 대책
 

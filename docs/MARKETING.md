@@ -233,6 +233,7 @@ CONTENT-OPS §9의 주간 루틴에 **1줄만 추가**하면 된다.
 
 ## 8. 결정 대기
 
+> 🆕 **2026-12-01**: 12월~4월(신입생 시즌까지) 주 단위 할 일표는 [MARKETING-SPRING-2027.md](MARKETING-SPRING-2027.md).
 > 🆕 **2026-11-03**: 이번 달 실행 계획·코워크 분담·밸런스 게임 카드는 [MARKETING-2026-11.md](MARKETING-2026-11.md).
 > 카드 제작은 Canva 대신 **자체 생성기** [`scripts/cardnews/`](../scripts/cardnews/README.md)(JSON → PNG, IG·X 크기)로.
 

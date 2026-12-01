@@ -97,6 +97,9 @@
 | ✅ | 저장 = **Firebase Storage `uploads/{uid}/{파일}`**. 본인 폴더만·5MB 미만·이미지(JPEG/PNG/WebP/GIF/HEIC)만·**SVG 금지**·**덮어쓰기/삭제 금지**(글과 같이 법적 대응용으로 남김). 읽기는 로그인한 사람 | 에뮬레이터 규칙 테스트 16건 통과 |
 | ✅ | 글·쪽지에는 **URL 이 아니라 Storage 경로**를 저장하고, 표시할 때 경로 형식(`uploads/{uid}/{파일}`)을 확인한 뒤에만 읽는다 — 외부 URL(추적 픽셀) 차단. Firestore 규칙은 `images` 가 **목록이고 4개 이하**인지만 본다 | SECURITY-1.1 §8 과 같은 생각 · `firestore.rules isValidImages` |
 | ✅ | 줄이기: 1.1.1(expo-image-manipulator 내장)부터 긴 변 1600px·JPEG 70%. 1.1.0 은 고를 때 화질 60% 로만 줄인다. 웹은 canvas 로 다시 그림(위치정보 Exif 도 빠짐) | |
+| ✅ | **처음 설정 ③ = 「친구 2명 초대」**(준희 12/01: 친구 시간표가 제일 센 확산 고리). 링크를 보내도 바로 넘어가지 않고 「1人目・2人目」 칸이 채워진다 → 2명 보내면 「次へ」. 지금 친구 수는 실시간 표시. 「あとで」로 언제든 건너뛸 수 있다(강제 아님 — 심사 지침상 초대를 막는 문 금지) | `TutorialOverlay` |
+| ✅ | **1.1.1 키워드 교체안**(`楽単`·`GPA`·`交換留学`·`ウィジェット`·`時間割表` 추가, 이름에 있는 `大学`·`単位` 등 제외) + 새 기능 문구에 사진·캠퍼스·他学部 取得済 추가 | [STORE-LISTING](STORE-LISTING.md) · [RELEASE-PLAN §4-3](RELEASE-PLAN-2026-12.md) |
+| ✅ | **12월~4월 홍보 계획표** — 明治 집중 · 초대 고리 · 4월이 승부처. 준희 출국 뒤 현장은 태희·후배·한인회에 부탁(12월 안에 정하기) | [MARKETING-SPRING-2027](MARKETING-SPRING-2027.md) |
 | 🔴 | **준희가 할 일 순서**: ① Firebase 콘솔에서 **Storage 켜기**(한 번만) → ② PR 머지 → ③ `npm run deploy:rules`(이제 Firestore + Storage 규칙을 같이 배포) → ④ `npm run ota` → ⑤ App Store Connect 「앱 개인정보」에 **사진 또는 동영상 / 앱 기능 / 사용자와 연결 / 추적 아님** 게시 + 방침 웹 공개본 갱신(`npm run deploy:web` · gh-pages 복사) | 순서 중요: 규칙보다 OTA 가 먼저 나가면 업로드가 실패한다(Storage 기본은 전부 거부) |
 
 ## 2026-11-30 (東洋大学 홍보)
