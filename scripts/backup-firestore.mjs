@@ -137,11 +137,14 @@ const GROUPS = [
   "posts", "comments", "likes", "postIndex", "boardMetas",
   "courses", "confirms", "reviews",
   "operators", "contentQueue",
+  // 서버 함수만 쓰는 것(규칙에 없음 = Admin 전용): 푸시 토큰·알림 간격, 시간표 사진 읽기 횟수
+  "pushTokens", "pushThrottle", "ocrDaily", "ocrUsage", "ocrUserDaily",
 ];
 // 최상위 컬렉션 중 위 목록으로 설명되지 않는 것이 있으면 경고한다(새 컬렉션 감지)
 const KNOWN_ROOTS = [
   "users", "usersPublic", "emailIndex", "friendRequests", "friendships",
   "reports", "inquiries", "chats", "schools", "lounges", "operators", "contentQueue",
+  "pushTokens", "pushThrottle", "ocrDaily", "ocrUsage", "ocrUserDaily",
 ];
 
 // ── 덤프 ─────────────────────────────────────────────────────

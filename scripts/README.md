@@ -174,6 +174,7 @@ Firestore 운영용. 둘 다 **Admin SDK** 라서 `firestore.rules` 를 타지 �
 | 파일 | 하는 일 |
 |---|---|
 | `backfill-post-index.mjs` | 색인 없는 옛 글·봇 글에 검색 색인(`postIndex`)을 만든다. 반복 실행용 |
+| `user-stats.mjs` | 가입자·활동 통계(읽기 전용). 가입(게스트/등록)·최근 1·7·30일 신규와 활동·학교 선택·시간표·친구·글 쓴 사람 수를 **합계만** 낸다 — 이메일·uid·닉네임은 출력하지 않고, 3명 미만인 학교는 묶는다. `--json` 으로 숫자만 |
 | `recount-counters.mjs` | 투고·댓글의 좋아요 수·댓글 수를 실제 문서 수로 다시 센다. **기본은 점검 전용**, 고치려면 `--write` ([SECURITY-1.1 §7](../docs/SECURITY-1.1.md) 의 카운터 하한 0 선행 작업) |
 
 ```bash
