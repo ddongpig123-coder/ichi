@@ -68,7 +68,8 @@ function resultToSessions(result: WizardResult, palette: string[]): ClassSession
         period: c.period,
         name: u.name,
         teacher: u.teacher,
-        room: c.campus ?? "",
+        room: "",
+        ...(c.campus ? { campus: c.campus } : {}),
         color,
       });
     }

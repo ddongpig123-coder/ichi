@@ -198,7 +198,12 @@ export default function HomeScreen() {
     if (!target) return;
     const current = sessionsMap[semesterKey] ?? [];
     const next = target.session
-      ? current.map((s) => (s.id === target.session!.id ? { ...s, ...value } : s))
+      ? current.map((s) => {
+          if (s.id !== target.session!.id) return s;
+          const merged: ClassSession = { ...s, ...value };
+          if (!value.campus) delete merged.campus; // 消したキャンパスを残さない（undefined は保存できないのでキーごと消す）
+          return merged;
+        })
       : [...current, { id: `${Date.now()}`, day: target.day, period: target.period, ...value }];
     persistSessions(next);
     setTarget(null);

@@ -103,7 +103,7 @@ function SessionCard({
         <View style={firstFriend ? styles.textAreaWithAvatar : undefined}>
           <Text style={styles.sessionName} numberOfLines={2}>{session.name}</Text>
           <Text style={styles.sessionTeacher} numberOfLines={1}>{session.teacher}</Text>
-          <Text style={styles.sessionRoom} numberOfLines={1}>{session.room}</Text>
+          <Text style={styles.sessionRoom} numberOfLines={1}>{session.room || session.campus || ""}</Text>
         </View>
 
         {firstFriend && !editMode && (

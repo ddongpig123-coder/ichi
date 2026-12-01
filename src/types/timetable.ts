@@ -25,6 +25,9 @@ export interface ClassSession {
   name: string;
   teacher: string;
   room: string; // その他の授業では「オンデマンド」などのメモとしても使う
+  // キャンパス（2026-12-01〜。講義検索・時間割メーカーから入れると自動で入る）。無い = 未設定。
+  // ⚠️ Firestore は undefined を保存できないので、値が無いときはキーごと付けない
+  campus?: string;
   color: string;
 }
 
