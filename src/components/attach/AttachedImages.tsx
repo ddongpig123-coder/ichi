@@ -3,17 +3,19 @@ import { View, Image, TouchableOpacity, Modal, Pressable, StyleSheet, useWindowD
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import type { Theme } from "../../theme/themes";
-import { attachImageUrl, isAttachPath, MAX_ATTACH } from "../../services/imageAttachService";
+import { attachImageUrl, isAttachPathOf, MAX_ATTACH } from "../../services/imageAttachService";
 
 // 投稿・メッセージに付いた写真（Storage のパス）を表示。タップで全画面。
 // compact = メッセージの吹き出し用（小さめ・最大幅 220）
-export default function AttachedImages({ paths, compact = false }: { paths?: string[]; compact?: boolean }) {
+// ownerUid = 投稿者（送信者）の uid。その人のフォルダの写真だけを出す
+//   — images はクライアントが書く値なので、他人の写真のパスを自分の投稿に入れて「転載」しても表示しない
+export default function AttachedImages({ paths, ownerUid, compact = false }: { paths?: string[]; ownerUid: string | null | undefined; compact?: boolean }) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { width } = useWindowDimensions();
   const [urls, setUrls] = useState<(string | null)[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const list = (Array.isArray(paths) ? paths : []).filter(isAttachPath).slice(0, MAX_ATTACH);
+  const list = (Array.isArray(paths) ? paths : []).filter((p): p is string => isAttachPathOf(p, ownerUid)).slice(0, MAX_ATTACH);
   const key = list.join("|");
 
   useEffect(() => {

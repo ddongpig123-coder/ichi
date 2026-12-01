@@ -134,7 +134,12 @@ export default function ChatRoomScreen() {
     }
     let picked;
     try {
-      picked = await pickAttachImages(MAX_ATTACH);
+      const outcome = await pickAttachImages(MAX_ATTACH);
+      picked = outcome.images;
+      // 位置情報を消せない写真は送らない（縮小部品の無い 1.1.0 だけで起きる — imageAttachService）
+      if (outcome.rejected > 0) {
+        notify(t("attach.rejectedTitle"), t("attach.rejectedBody").replace("{n}", String(outcome.rejected)));
+      }
     } catch {
       notify(t("attach.pickFailed"));
       return;
@@ -195,7 +200,7 @@ export default function ChatRoomScreen() {
           </TouchableOpacity>
         )}
         <View style={[styles.bubble, isMine && styles.bubbleMine]}>
-          {item.images && item.images.length > 0 && <AttachedImages compact paths={item.images} />}
+          {item.images && item.images.length > 0 && <AttachedImages compact paths={item.images} ownerUid={item.senderUid} />}
           {!!item.text && <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>{item.text}</Text>}
           <Text style={[styles.timeText, isMine && styles.timeTextMine]}>{timeStr(item.createdAt)}</Text>
         </View>

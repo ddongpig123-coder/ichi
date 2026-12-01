@@ -606,7 +606,7 @@ export default function PostDetailScreen() {
           </View>
           <View style={styles.divider} />
           <Text style={styles.postBody}>{post.body}</Text>
-          <AttachedImages paths={post.images} />
+          <AttachedImages paths={post.images} ownerUid={post.authorUid} />
           <View style={styles.actionRow}>
             <TouchableOpacity
               style={[styles.likeBtn, liked && styles.likeBtnActive]}

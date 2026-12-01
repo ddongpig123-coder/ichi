@@ -99,6 +99,17 @@
 | ✅ | 줄이기: 1.1.1(expo-image-manipulator 내장)부터 긴 변 1600px·JPEG 70%. 1.1.0 은 고를 때 화질 60% 로만 줄인다. 웹은 canvas 로 다시 그림(위치정보 Exif 도 빠짐) | |
 | 🔴 | **준희가 할 일 순서**: ① Firebase 콘솔에서 **Storage 켜기**(한 번만) → ② PR 머지 → ③ `npm run deploy:rules`(이제 Firestore + Storage 규칙을 같이 배포) → ④ `npm run ota` → ⑤ App Store Connect 「앱 개인정보」에 **사진 또는 동영상 / 앱 기능 / 사용자와 연결 / 추적 아님** 게시 + 방침 웹 공개본 갱신(`npm run deploy:web` · gh-pages 복사) | 순서 중요: 규칙보다 OTA 가 먼저 나가면 업로드가 실패한다(Storage 기본은 전부 거부) |
 
+## 2026-12-01 (전체 점검 — 보안 구멍 7건 · 버그 11건)
+
+| | 결정 | 상세 |
+|---|---|---|
+| ✅ | **사진은 「다시 그려서 위치정보가 빠진 것」만 올린다.** 못 지우는 사진(1.1.0 아이폰의 HEIC 원본·안드로이드의 GPS 든 압축본)은 올리지 않고 「一部の写真を外しました」 로 알린다. 1.1.1 부터는 항상 다시 그리므로 해당 없음 | [SECURITY-1.1 §9-1](SECURITY-1.1.md) · `imageAttachService` |
+| ✅ | 규칙을 한 번에 조인다 — Storage 목록 조회 금지 · 쪽지 방은 2명·id 고정·참가자 변경 금지 · 친구 신청은 pending → 승인/거절 1회 · `images` 는 본인 경로·등록 계정 · 글·댓글·메시지 `createdAt` = 서버 시각 · 게시판 만들기는 그 학교 학생만. **지금 깔린 앱이 쓰는 모양은 전부 통과**(에뮬레이터로 확인) | [SECURITY-1.1 §9](SECURITY-1.1.md) · `scripts/rules-test/hardening-1201.test.mjs` |
+| ✅ | 서버 함수: 답글 알림은 **그 글에서 실제로 댓글을 쓴 사람**에게만 · AI 시간표 읽기 **1인 하루 5회 시도** | `functions/index.js` |
+| ✅ | 실데이터 점검 결과 **악용·위치정보 유출 0건**(12/01). 점검 스크립트는 남겨 두고 규칙을 바꾼 뒤·분기마다 다시 돌린다 | `scripts/audit-abuse.mjs`(읽기 전용, 내용은 출력 안 함) |
+| 🔴 | **준희 할 일**: 머지 → `npm run deploy:rules`(Firestore+Storage) → `npm run deploy:functions` → `npm run ota`. 순서는 상관없다(새 규칙이 옛 앱의 쓰기를 막지 않는다) | — |
+| 📌 | 남는 것(1.2 검토): 익명 글의 `authorUid` 로 닉네임을 찾을 수 있는 구조 · 쪽지 사진을 참가자만 읽게 하기 · App Check | [SECURITY-1.1 §9 「남는 것」](SECURITY-1.1.md) |
+
 ## 2026-11-30 (東洋大学 홍보)
 
 | | 결정 | 상세 |

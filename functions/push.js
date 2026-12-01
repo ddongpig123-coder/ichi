@@ -71,6 +71,15 @@ export function buildMessagePush({ to, lang, url }) {
   };
 }
 
+// クライアントが書いた値を文書の id・uid として使う前に形を確かめる（2026-12-01 点検）。
+// "/" を含む値を doc() に渡すと別の文書を指してしまう（comments/{id} のつもりが comments/a/likes/b など）。
+export function isDocId(v) {
+  return typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+}
+export function isUid(v) {
+  return typeof v === "string" && /^[A-Za-z0-9:_-]{1,128}$/.test(v);
+}
+
 export function chunk(arr, size) {
   const out = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));

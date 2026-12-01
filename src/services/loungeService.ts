@@ -30,6 +30,7 @@ import {
   searchPostIndex,
 } from "./postIndexService";
 import { loungesOfForest, type ForestId, type LoungeId, type LoungePost, type LoungeComment } from "../types/lounge";
+import { toMs } from "../utils/firestoreTime";
 
 // 留学生ラウンジ（全国単位）のデータアクセス。boardService と同じ形だが、
 // schoolDomain スコープを持たず lounges/{loungeId}/posts/... を対象にする。
@@ -46,11 +47,7 @@ function likesCol(loungeId: LoungeId, postId: string) {
   return collection(db, "lounges", loungeId, "posts", postId, "likes");
 }
 
-function toMs(val: Timestamp | number | undefined): number {
-  if (!val) return Date.now();
-  if (typeof val === "number") return val;
-  return val.toMillis();
-}
+// toMs は src/utils/firestoreTime.ts（形のおかしい createdAt でも落ちない版）
 
 // ── Posts ──────────────────────────────────────────────
 

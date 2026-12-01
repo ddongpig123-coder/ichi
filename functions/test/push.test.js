@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isValidExpoToken, tokenDocId, snippet, buildCommentPush, buildMessagePush, chunk } from "../push.js";
+import { isValidExpoToken, tokenDocId, snippet, buildCommentPush, buildMessagePush, chunk, isDocId, isUid } from "../push.js";
+
+test("文書 id・uid として使ってよい形だけ通す", () => {
+  assert.equal(isDocId("Ab3_x-9"), true);
+  assert.equal(isDocId("a/b/c"), false); // 別の文書を指せてしまう
+  assert.equal(isDocId(""), false);
+  assert.equal(isDocId("x".repeat(65)), false);
+  assert.equal(isDocId(null), false);
+  assert.equal(isDocId(["a"]), false);
+  assert.equal(isUid("dsBnfM1ZqXcP8kQ2aB3cD4eF5gH6"), true);
+  assert.equal(isUid("a/b"), false);
+  assert.equal(isUid({ uid: "x" }), false);
+  assert.equal(isUid(undefined), false);
+});
 
 test("Expo トークンの形だけ通す", () => {
   assert.equal(isValidExpoToken("ExponentPushToken[abcDEF123_-xyz]"), true);

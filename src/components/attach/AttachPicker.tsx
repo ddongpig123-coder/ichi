@@ -29,8 +29,9 @@ export default function AttachPicker({ images, onChange }: { images: PendingImag
       return;
     }
     try {
-      const picked = await pickAttachImages(remaining);
+      const { images: picked, rejected } = await pickAttachImages(remaining);
       if (picked.length) onChange([...images, ...picked].slice(0, MAX_ATTACH));
+      if (rejected > 0) notify(t("attach.rejectedTitle"), t("attach.rejectedBody").replace("{n}", String(rejected)));
     } catch {
       notify(t("attach.pickFailed"));
     }
