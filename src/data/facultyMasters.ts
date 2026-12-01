@@ -30,6 +30,8 @@ export interface FBand {
   zones?: FZone[];
   byDepartment?: FDept[];
   byResidency?: { ryugakusei: FZone[]; domestic: FZone[] };
+  // 半期の履修上限（便覧に明記がある学部だけ。無い学部は持たない＝画面にも出さない。TIMETABLE-MAKER-V2 §5-4）
+  semesterCap?: number;
 }
 
 export interface Faculty {
@@ -275,6 +277,7 @@ const infoCommunication: Faculty = {
   match: /情報コミュ|情コミ|情報コミュニケーション/,
   bands: [{
     key: "2017", labelJa: "2017年度〜入学", admissionYearMax: null, totalRequired: 124,
+    semesterCap: 24, // 便覧2023 p.21（docs/data/meiji-info-communication-2017.json）
     zones: [
       { id: "gakusai", nameJa: "学際科目群", minUnits: 4 },
       { id: "senmon", nameJa: "専門科目群", minUnits: 64, hintJa: "社会科学4・人文科学4・自然科学2を含め64以上" },
