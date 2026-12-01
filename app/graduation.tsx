@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../src/contexts/ThemeContext";
 import { useI18n } from "../src/contexts/I18nContext";
@@ -31,7 +31,7 @@ import { GLOBAL_JAPANESE_ALLOCATION } from "../src/data/allocationGlobalJapanese
 import { LITERATURE_ALLOCATION } from "../src/data/allocationLiterature";
 import { INFO_COMMUNICATION_ALLOCATION, INFO_COMMUNICATION_CAN_EXTRA_ZONES } from "../src/data/allocationInfoCommunication";
 import {
-  FACULTIES, facultyById, facultyFromDept, bandForAdmissionYear, resolveZones,
+  FACULTIES, facultyById, facultyFromDept, bandForAdmissionYear, resolveZones, isFreeZone,
   MEIJI, type Faculty, type FBand,
 } from "../src/data/facultyMasters";
 import { ENROLLMENT_YEAR, gradeFromAdmissionYear, getCurrentAcademicYear, getCurrentSemester } from "../src/data/semesterTimetables";
@@ -267,6 +267,20 @@ export default function GraduationScreen() {
       .catch(() => { if (alive) setTtState("none"); });
     return () => { alive = false; };
   }, [user, profileReady, admissionYear]);
+  // 「講義を探して時間割に追加」で時間割に足して戻ってきたときも候補を読み直す
+  // （以前は画面を開き直すまで、足した授業が「取得／履修中」の候補に出なかった）。初回は上の effect が読む
+  const ttFirstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (ttFirstFocus.current) { ttFirstFocus.current = false; return; }
+      if (!user || !profileReady) return;
+      let alive = true;
+      loadTimetableSubjects(user.uid, admissionYear ?? ENROLLMENT_YEAR)
+        .then((list) => { if (alive) { setTtSubjects(list); setTtState("ready"); } })
+        .catch(() => {}); // 読み直しの失敗では今の候補を消さない
+      return () => { alive = false; };
+    }, [user, profileReady, admissionYear])
+  );
 
   const coverage = schoolCoverageOf(schoolDomain);
 
@@ -317,12 +331,20 @@ export default function GraduationScreen() {
   // 他学部の科目 → 区分（便覧の科目配当表で。表記ゆれは NFKC・空白無視）。表に無い科目は利用者が区分を選ぶ
   const allocIndex = useMemo(() => {
     const m = new Map<string, { zone: string; units: number }>();
-    for (const c of allocCourses ?? []) {
-      const k = c.name.normalize("NFKC").replace(/\s+/g, "");
-      if (!m.has(k)) m.set(k, { zone: c.zone, units: c.units });
+    const key = (name: string) => name.normalize("NFKC").replace(/\s+/g, "");
+    const rows = allocCourses ?? [];
+    // 法（コース）・経営（学科）の表は、同じ科目名が複数のコース表に載っていて区分が食い違う行がある
+    // （あるコースでは「コース科目」、別の行では「自由選択」など — 法だけで 70 科目）。
+    // 以前は表の先頭の行を採っていたので、他コースの区分に入ってしまっていた。
+    // → ① 自分のコース（学科）の行 ② コースを持たない行 の順に採り、他コースの行は使わない
+    for (const c of rows) {
+      if (c.gakka && gakkaFilter && c.gakka === gakkaFilter && !m.has(key(c.name))) m.set(key(c.name), { zone: c.zone, units: c.units });
+    }
+    for (const c of rows) {
+      if (!c.gakka && !m.has(key(c.name))) m.set(key(c.name), { zone: c.zone, units: c.units });
     }
     return m;
-  }, [allocCourses]);
+  }, [allocCourses, gakkaFilter]);
   const zoneClassify = useCallback(
     (name: string): Classified | null => allocIndex.get(name.normalize("NFKC").replace(/\s+/g, "")) ?? null,
     [allocIndex],
@@ -331,9 +353,19 @@ export default function GraduationScreen() {
   const zoneFromRecords = useMemo(() => {
     const sum: Record<string, number> = {};
     if (isCommerce) return sum;
-    for (const r of ctxRecords) if (r.status === "passed") sum[r.zone] = (sum[r.zone] ?? 0) + r.units;
+    // 配当表の区分のうち、要件表（最低単位のある区分）に無いもの — 情コミのゼミ・海外留学・ウェルネス、
+    // 国際日本の第二外国語（自由）、農の卒論関係など — は自由選択に入る（canZones の注記と同じ扱い）。
+    // 以前はそのままの区分 id で足していたので、診断がその id を知らず、合計にも自由選択にも入らなかった
+    // （「基礎ゼミナール 取得」と記録しても単位が増えなかった）
+    const known = new Set((resolvedZones?.zones ?? []).map((z) => z.id));
+    const freeId = (resolvedZones?.zones ?? []).find((z) => isFreeZone(z))?.id ?? null;
+    for (const r of ctxRecords) {
+      if (r.status !== "passed") continue;
+      const z = known.has(r.zone) ? r.zone : freeId ?? r.zone;
+      sum[z] = (sum[z] ?? 0) + r.units;
+    }
     return sum;
-  }, [isCommerce, ctxRecords]);
+  }, [isCommerce, ctxRecords, resolvedZones]);
   const zoneShown = useMemo(() => {
     const out: Record<string, number> = { ...zoneBaseline };
     for (const [z, u] of Object.entries(zoneFromRecords)) out[z] = (out[z] ?? 0) + u;
@@ -671,7 +703,7 @@ export default function GraduationScreen() {
               <Text style={styles.settingsSummaryText} numberOfLines={2}>
                 {[
                   isCommerce ? commerceBandLabel : selBand?.labelJa,
-                  `${grade}年`,
+                  `${grade}${t("timetable.yearSuffix")}`,
                   deptList?.find((d) => d.id === deptId)?.nameJa,
                   !isCommerce && selFaculty.residencyVariable
                     ? t(isRyugakusei ? "grad.residencyRyu" : "grad.residencyDom")
@@ -738,6 +770,7 @@ export default function GraduationScreen() {
               theme={theme}
               t={t}
               zones={resolvedZones.zones.map((z) => ({ id: z.id, nameJa: z.nameJa }))}
+              extraZoneNames={canZones}
               records={ctxRecords}
               suggestions={suggestions}
               timetableState={ttState}

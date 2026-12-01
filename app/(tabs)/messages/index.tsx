@@ -85,7 +85,8 @@ export default function MessagesInboxScreen() {
               </Text>
             )}
             <Text style={styles.lastMsg} numberOfLines={1}>
-              {item.lastMessage || t("messages.started")}
+              {/* 写真だけのメッセージは「[写真]」という印で保存されている（chatService.sendMessage）→ アプリの言語で出す */}
+              {item.lastMessage === "[写真]" ? t("messages.photoPreview") : item.lastMessage || t("messages.started")}
             </Text>
           </View>
         </TouchableOpacity>

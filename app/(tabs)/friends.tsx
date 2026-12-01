@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "
 import { useTheme } from "../../src/contexts/ThemeContext";
 import type { Theme } from "../../src/theme/themes";
 import TimeTable from "../../src/components/timetable/TimeTable";
+import OtherSessionsRow from "../../src/components/timetable/OtherSessionsRow";
 import DefaultAvatar from "../../src/components/common/DefaultAvatar";
 import SemesterSelector from "../../src/components/common/SemesterSelector";
 import AddFriendModal from "../../src/components/friends/AddFriendModal";
@@ -20,7 +21,7 @@ import {
 import { getPublicProfile } from "../../src/services/userService";
 import { getTimetable } from "../../src/services/timetableService";
 import { getOrCreateChat } from "../../src/services/chatService";
-import type { ClassSession } from "../../src/types/timetable";
+import { otherSessions, type ClassSession } from "../../src/types/timetable";
 import {
   type Semester,
   type SemesterKey,
@@ -275,7 +276,12 @@ export default function FriendsScreen() {
               </Text>
             </View>
           ) : (
-            <TimeTable sessions={friendSessions ?? []} cellHeight={cellHeight} />
+            <>
+              <TimeTable sessions={friendSessions ?? []} cellHeight={cellHeight} />
+              {/* 曜日・時限の無い授業（オンデマンド・集中講義）。以前は表だけだったので、
+                  その他の授業しか無い友達は「時間割が空」に見えた（講義検索では受講中と出るのに） */}
+              <OtherSessionsRow readOnly sessions={otherSessions(friendSessions ?? [])} />
+            </>
           )}
         </View>
       )}

@@ -16,6 +16,8 @@ interface Props {
   theme: Theme;
   t: (key: TranslationKey) => string;
   zones: { id: string; nameJa: string }[]; // 区分の一覧（商学部は master.zones、他学部は便覧の区分）
+  // 名前を出すためだけの区分（要件表に無く自由選択に入る区分 — 情コミのゼミ科目群など）。選択肢には出さない
+  extraZoneNames?: { id: string; nameJa: string }[];
   records: GradRecord[];
   suggestions: TimetableSubject[];
   timetableState: "loading" | "ready" | "none"; // none = 未ログイン等で読めない
@@ -48,7 +50,8 @@ function StatusIcon({ status, inverse = false }: { status: RecordStatus; inverse
 export function GradRecords(p: Props) {
   const { theme, t, zones } = p;
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const zoneName = (id: string) => zones.find((z) => z.id === id)?.nameJa ?? id;
+  const zoneName = (id: string) =>
+    zones.find((z) => z.id === id)?.nameJa ?? p.extraZoneNames?.find((z) => z.id === id)?.nameJa ?? id;
   const statusLabel: Record<RecordStatus, string> = {
     passed: t("grad.rec.passed"),
     failed: t("grad.rec.failed"),

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   Modal,
   Pressable,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../src/contexts/AuthContext";
 import { useTheme } from "../src/contexts/ThemeContext";
@@ -32,7 +32,6 @@ import {
   CROWD_CONFIRM_THRESHOLD,
   type ConfirmState,
   searchCoursesBySlot,
-  filterBySlot,
   SLOT_SEARCH_LIMIT,
   fetchReviewStats,
   type ReviewStats,
@@ -199,7 +198,7 @@ export default function CourseSearchScreen() {
       // 語があれば語で探して曜日・時限で絞る。語が無ければ曜日・時限そのもので探す
       const found = bySlot
         ? await searchCoursesBySlot({ schoolDomain, deptId, year, semester, day: slotDay, period: slotPeriod })
-        : filterBySlot(await searchCourses({ schoolDomain, deptId, keyword: kw, year, semester }), slotDay, slotPeriod);
+        : await searchCourses({ schoolDomain, deptId, keyword: kw, year, semester, day: slotDay, period: slotPeriod });
       if (seq !== searchSeq.current) return;
       setResults(found);
       if (bySlot && found.length >= SLOT_SEARCH_LIMIT) setNotice(t("courseSearch.slotLimit"));
@@ -238,7 +237,12 @@ export default function CourseSearchScreen() {
     prevDeptRef.current = deptId;
     if (!deptId) return;
     setNotice((cur) => (cur === t("courseSearch.selectDepartmentFirst") ? null : cur));
-    if (keyword.trim()) runSearch(keyword);
+    // 星は学部ごとの講義に付く。前の学部の星を残すと、同じ id の別の講義に付いて見える
+    setStats({});
+    // 語が無くても曜日・時限で探している最中なら、その学部で探し直す
+    // （以前は語があるときしか探し直さず、前の学部の結果が残って、開くと「講義が見つかりません」になった）
+    if (keyword.trim() || slotDay !== null || slotPeriod !== null) runSearch(keyword);
+    else { searchSeq.current++; setResults([]); setSearched(false); setLoading(false); }
     // keyword は「選び直した時点の値」を使えばよい（入力のたびに検索しない）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deptId]);
@@ -251,9 +255,27 @@ export default function CourseSearchScreen() {
     prevSlotRef.current = k;
     if (!deptId) return;
     if (keyword.trim() || slotDay !== null || slotPeriod !== null) runSearch(keyword);
-    else { setResults([]); setSearched(false); setNotice(null); }
+    else {
+      // 探している途中でチップを全部外したとき、遅れて返ってきた結果を出さない
+      // （以前は番号を進めていなかったので、語もチップも無いのに結果だけが現れた）
+      searchSeq.current++;
+      setLoading(false);
+      setResults([]); setSearched(false); setNotice(null);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slotDay, slotPeriod]);
+
+  // 講義の詳細で評価を書いて戻ってきたら、星を読み直す（以前は戻っても古い ★ のままだった）。
+  // 読み直しは fetchReviewStats のキャッシュ（10 分）を通るので、評価を書いた講義だけが実際に読まれる
+  const [statsEpoch, setStatsEpoch] = useState(0);
+  const statsFirstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (statsFirstFocus.current) { statsFirstFocus.current = false; return; }
+      setStats({});
+      setStatsEpoch((n) => n + 1);
+    }, [])
+  );
 
   // 結果の星（平均・件数）を少しずつ読む。1講義=読み取り1回。結果が変わったら古い読み込みは捨てる
   useEffect(() => {
@@ -276,7 +298,7 @@ export default function CourseSearchScreen() {
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [results, deptId, schoolDomain]);
+  }, [results, deptId, schoolDomain, statsEpoch]);
 
   // 実在確認（1人1回。confirms サブコレクションに create）
   async function handleConfirm(course: Course) {

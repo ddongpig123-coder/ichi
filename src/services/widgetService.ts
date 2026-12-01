@@ -201,7 +201,8 @@ export function buildTodayTimeline(
           p: `${s.period}${L["timetable.periodSuffix"]}`,
           tm: `${shortTime(t.start)}–${shortTime(t.end)}`,
           n: s.name,
-          r: s.room ?? "",
+          // 講義検索・メーカーで入れた授業は教室が空でキャンパスだけ持つ（#162）→ 場所の行にはキャンパスを出す
+          r: s.room || s.campus || "",
           c: s.color || "#2F6AD9",
           s: state,
         };

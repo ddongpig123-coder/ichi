@@ -55,14 +55,16 @@ export default function HomeScreen() {
   const [selectedYear, setSelectedYear] = useState(getCurrentAcademicYear);
   const [selectedSemester, setSelectedSemester] = useState<Semester>(getCurrentSemester());
 
-  const { user, schoolDomain, schoolReady } = useAuth();
+  const { user, schoolDomain, schoolReady, schoolLoadFailed } = useAuth();
 
   // 対応校を 10 → 69 校に増やした（2026-11-28）。ストア版アプリの**初回起動**は内蔵の古い一覧（10校）で動くので、
   // 一覧に無かった学校の人は「その他」を選んでいる。アップデートが当たった次の起動で、学校未選択の人に1回だけ聞く。
   // はじめの設定（ポップアップ）が終わってから（重ねない）。2026-11-30 東洋大学で宣伝する前に
   useFocusEffect(
     useCallback(() => {
-      if (!user || !schoolReady || schoolDomain !== null) return;
+      // 読み込みに失敗して null になっているだけの人（オフライン起動など）には出さない。
+      // 以前は学校を選んである人にも出て、しかも 1 回きりの印をそこで使ってしまっていた
+      if (!user || !schoolReady || schoolLoadFailed || schoolDomain !== null) return;
       let alive = true;
       (async () => {
         if ((await loadTutorialStage()) !== "done") return;
@@ -82,7 +84,7 @@ export default function HomeScreen() {
       })();
       return () => { alive = false; };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user, schoolReady, schoolDomain])
+    }, [user, schoolReady, schoolLoadFailed, schoolDomain])
   );
   const semesterKey: SemesterKey = `${selectedYear}-${selectedSemester}`;
 
