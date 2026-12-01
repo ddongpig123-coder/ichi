@@ -30,6 +30,7 @@ import {
   searchPostIndex,
 } from "./postIndexService";
 import type { BoardId, BoardMeta, Post, Comment } from "../types/board";
+import { toMs } from "../utils/firestoreTime";
 
 // Extract school domain from email (e.g. "user@foo.ac.jp" → "foo.ac.jp")
 export function schoolDomainFromEmail(email: string): string {
@@ -53,11 +54,7 @@ function commentsCol(schoolDomain: string, boardId: BoardId, postId: string) {
   );
 }
 
-function toMs(val: Timestamp | number | undefined): number {
-  if (!val) return Date.now();
-  if (typeof val === "number") return val;
-  return val.toMillis();
-}
+// toMs は src/utils/firestoreTime.ts（形のおかしい createdAt でも落ちない版）
 
 // ── Posts ──────────────────────────────────────────────
 

@@ -17,12 +17,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import type { ChatRoom, ChatMessage } from "../types/chat";
-
-function toMs(val: Timestamp | number | null | undefined): number {
-  if (!val) return Date.now();
-  if (typeof val === "number") return val;
-  return val.toMillis();
-}
+import { toMs } from "../utils/firestoreTime";
 
 // lastRead マップ（uid → Timestamp）を ms に正規化する。
 // 既読を書いた直後のローカルスナップショットは serverTimestamp が null で届くので
@@ -43,6 +38,8 @@ function mapChat(d: QueryDocumentSnapshot): ChatRoom {
   return {
     id: d.id,
     ...(data as Omit<ChatRoom, "id">),
+    // 一覧の文面は参加者が書く値。文字列でなければ空にする（<Text> に物を渡すと一覧ごと落ちる）
+    lastMessage: typeof data.lastMessage === "string" ? data.lastMessage : "",
     lastRead: toMsMap(data.lastRead),
     lastMessageAt: toMs(data.lastMessageAt),
     createdAt: toMs(data.createdAt),
@@ -118,6 +115,8 @@ export function subscribeToMessages(
     const messages: ChatMessage[] = snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<ChatMessage, "id">),
+      // 本文は相手が書く値。文字列でなければ空にする（<Text> に物を渡すとチャット画面ごと落ちる）
+      text: typeof d.data().text === "string" ? d.data().text : "",
       createdAt: toMs(d.data().createdAt),
     }));
     callback(messages);

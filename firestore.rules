@@ -210,10 +210,18 @@ service cloud.firestore {
         && request.resource.data.toUid != request.auth.uid
         && request.resource.data.status == 'pending';
       // 状態変更（承認/拒否）は受信者のみ。statusフィールド以外は変更不可。
+      // 🔑 pending → accepted / rejected の **1 回だけ**（2026-12-01 点検）。
+      //    以前は受信者が何度でも・どんな値にも書き換えられたので、
+      //      ① 承認したあと status を "parked" などに変えておく
+      //         → 相手が友達を解除しても、掃除は accepted の申請しか消さないので残る
+      //      ② status を accepted に戻すのと同じバッチで friendship を作り直す
+      //    で、解除されたあとも「友達のみ」の時間割を読み直せた。拒否した申請を後から承認に変えることもできた。
       allow update: if isSignedIn()
         && resource.data.toUid == request.auth.uid
         && request.resource.data.diff(resource.data)
-             .affectedKeys().hasOnly(['status']);
+             .affectedKeys().hasOnly(['status'])
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'rejected'];
       allow delete: if isSignedIn()
         && (resource.data.fromUid == request.auth.uid
             || resource.data.toUid == request.auth.uid);
@@ -387,14 +395,59 @@ service cloud.firestore {
         && d.get('commentCount', 0) == 0
         && d.get('viewCount', 0) == 0
         && d.get('deleted', false) == false
+        // 時刻はサーバーの時刻（アプリは全部 serverTimestamp() で書く）。以前は何でも入れられたので、
+        //   文字列 → 一覧（orderBy createdAt desc）の先頭に居座り、古いアプリでは一覧を読む全員の画面が落ちた
+        //   2999 年 → 掲示板の一番上に永久に固定できた
+        && d.createdAt == request.time
         && isValidImages(d)
         && isValidAnonymity();
     }
 
-    // 添付写真（2026-12-01〜）: Storage のパス（uploads/{uid}/...）を最大 4 つ。無ければ何も見ない。
-    // パスの形は表示側（imageAttachService.isAttachPath）でも確かめて、外部 URL は読みに行かない。
+    // 添付写真（2026-12-01〜）: Storage のパス（uploads/{自分のuid}/...）を最大 4 つ。無ければ何も見ない。
+    // 🔑 中身も見る（2026-12-01 点検）。以前は「リストで 4 つ以下」しか見ていなかったので、
+    //    ・匿名ゲストが（アップロードはできなくても）既にある写真のパスを書いて「写真付き投稿」ができた
+    //    ・他人の写真（メッセージで送った写真も）のパスを書けば、それを掲示板に公開し直せた
+    //    → 1 つずつ「自分のフォルダのパス」であること、付けるなら登録アカウントであることを求める
+    //      （storage.rules のアップロード条件と同じ）。表示側（imageAttachService.isAttachPathOf）でも確かめる。
+    //    規則にはリストを回す構文が無いので、最大 4 つを添字で 1 つずつ見る。
+    function isOwnUpload(p) {
+      return p is string && p.matches('uploads/' + request.auth.uid + '/[A-Za-z0-9._-]{1,80}');
+    }
+
     function isValidImages(d) {
-      return !('images' in d) || (d.images is list && d.images.size() <= 4);
+      return !('images' in d) || (
+        d.images is list && d.images.size() <= 4
+        && (d.images.size() == 0 || !isAnonymous())
+        && (d.images.size() < 1 || isOwnUpload(d.images[0]))
+        && (d.images.size() < 2 || isOwnUpload(d.images[1]))
+        && (d.images.size() < 3 || isOwnUpload(d.images[2]))
+        && (d.images.size() < 4 || isOwnUpload(d.images[3]))
+      );
+    }
+
+    // メッセージの部屋（2026-12-01 点検）: 2 人だけ・部屋の id はその 2 人の uid から決まる形だけ。
+    // 以前は「自分が participants に入っている」しか見ていなかったので、
+    //   ・A と B の部屋 chats/{A_B} を、第三者が participants: [A, B, 自分] で **先に作っておける**
+    //     → アプリは既にある部屋をそのまま使うので、A と B の会話を第三者が全部読めた（画面には 2 人にしか見えない）
+    //   ・好きな id・好きな人数の部屋を作って、全員に通知を鳴らせた
+    // アプリの id は [uid1, uid2].sort().join("_")（chatService.chatId）。並び順はどちらでも通す。
+    function isValidNewChat(chatId) {
+      let p = request.resource.data.participants;
+      return p is list && p.size() == 2
+        && p[0] is string && p[1] is string && p[0] != p[1]
+        && request.auth.uid in p
+        && (chatId == p[0] + '_' + p[1] || chatId == p[1] + '_' + p[0]);
+    }
+
+    // 部屋の更新（最後のメッセージ・既読）では参加者を変えさせない
+    // （以前は参加者なら participants を書き換えて相手を締め出す・人を足すことができた）。
+    function keepsParticipants() {
+      return request.resource.data.participants == resource.data.participants;
+    }
+
+    // メッセージ本文は文字列（写真だけなら空文字）。物を入れられると相手のチャット画面が落ちた。
+    function isValidMessageText(d) {
+      return d.text is string && d.text.size() <= 5000;
     }
 
     // 検索索引(postIndex)の検証。grams は makePostGrams（src/utils/ngram.ts）が作る。
@@ -410,6 +463,11 @@ service cloud.firestore {
       return d.body is string && d.body.size() > 0 && d.body.size() <= 1000
         && d.get('likeCount', 0) == 0
         && d.get('deleted', false) == false
+        && d.createdAt == request.time // 投稿と同じ理由（isValidNewPost）
+        && !('images' in d) // コメントに写真は付けられない（画面にも出さない）
+        // 返信先（通知の宛先に使う）は文字列か null。本当にその投稿でコメントした人かはサーバー関数が確かめる
+        && (d.get('mentionUid', null) == null || d.mentionUid is string)
+        && (d.get('parentId', null) == null || d.parentId is string)
         && isValidAnonymity();
     }
 
@@ -568,12 +626,17 @@ service cloud.firestore {
       // 学部別・カスタム掲示板のメタ情報
       match /boardMetas/{boardMetaId} {
         allow read: if isSignedIn();
+        // その学校を選んだ人だけ（投稿と同じ belongsToSchool）。以前は学校未選択のゲストでも
+        // どの学校にも掲示板を作れた。createdAt はサーバー時刻（形のおかしい値で一覧が落ちるのを防ぐ）
         allow create: if canWriteContent()
+          && belongsToSchool(schoolDomain)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.label is string
           && request.resource.data.label.size() > 0
           && request.resource.data.label.size() <= 30
-          && request.resource.data.get('description', '').size() <= 100;
+          && request.resource.data.get('description', '') is string
+          && request.resource.data.get('description', '').size() <= 100
+          && request.resource.data.createdAt == request.time;
         allow update, delete: if isSignedIn()
           && resource.data.createdBy == request.auth.uid;
       }
@@ -599,16 +662,19 @@ service cloud.firestore {
       match /chats/{chatId} {
         allow read: if isSignedIn()
           && (resource == null || request.auth.uid in resource.data.participants);
-        allow create: if isSignedIn()
-          && request.auth.uid in request.resource.data.participants;
+        // 新パスと同じ締め方（isValidNewChat / keepsParticipants / isValidMessageText — 2026-12-01）。
+        // 旧アプリの書き方（participants: [自分, 相手]・id は 2 人の uid）はそのまま通る
+        allow create: if isSignedIn() && isValidNewChat(chatId);
         allow update: if isSignedIn()
-          && request.auth.uid in resource.data.participants;
+          && request.auth.uid in resource.data.participants
+          && keepsParticipants();
 
         match /messages/{messageId} {
           allow read: if isSignedIn()
             && request.auth.uid in get(/databases/$(database)/documents/schools/$(schoolDomain)/chats/$(chatId)).data.participants;
           allow create: if isSignedIn()
             && request.resource.data.senderUid == request.auth.uid
+            && isValidMessageText(request.resource.data)
             && request.auth.uid in get(/databases/$(database)/documents/schools/$(schoolDomain)/chats/$(chatId)).data.participants;
         }
       }
@@ -621,10 +687,11 @@ service cloud.firestore {
     match /chats/{chatId} {
       allow read: if isSignedIn()
         && (resource == null || request.auth.uid in resource.data.participants);
-      allow create: if isSignedIn()
-        && request.auth.uid in request.resource.data.participants;
+      // 2 人だけ・id は 2 人の uid から決まる形だけ（isValidNewChat — 部屋の先取りによる盗み見を防ぐ）
+      allow create: if isSignedIn() && isValidNewChat(chatId);
       allow update: if isSignedIn()
-        && request.auth.uid in resource.data.participants;
+        && request.auth.uid in resource.data.participants
+        && keepsParticipants();
       allow delete: if false; // 物理削除禁止（MODERATION.md §1）
 
       match /messages/{messageId} {
@@ -632,6 +699,8 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         allow create: if isSignedIn()
           && request.resource.data.senderUid == request.auth.uid
+          && isValidMessageText(request.resource.data)
+          && request.resource.data.createdAt == request.time
           && isValidImages(request.resource.data)
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         allow update, delete: if false; // 送信済みメッセージは改変・物理削除不可

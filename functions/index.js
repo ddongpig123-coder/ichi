@@ -13,7 +13,7 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_PERIODS, buildPrompt, extractJson, sanitizePeriods, sanitizeResult } from "./timetablePrompt.js";
-import { isValidExpoToken, tokenDocId, buildCommentPush, buildMessagePush, chunk } from "./push.js";
+import { isValidExpoToken, tokenDocId, buildCommentPush, buildMessagePush, chunk, isDocId, isUid } from "./push.js";
 
 initializeApp();
 const db = getFirestore();
@@ -24,6 +24,10 @@ const MODEL = "claude-sonnet-5-5";
 // 1 日（日本時間）に全体で読み取れる枚数の上限。匿名アカウントを量産されても費用がここで止まる
 // （App Check を入れるまでの保険。1 枚 $0.014 × 300 ≈ $4/日）
 const DAILY_CAP = 300;
+// 1 人が 1 日（日本時間）に試せる回数。失敗・「時間割ではない画像」は学期 1 回の枠を使わないので、
+// これが無いと 1 人が同じ画像を送り続けて全体の DAILY_CAP を使い切り、その日は誰も読めなくなる（2026-12-01 点検）。
+// ふつうの人は 1〜2 回で済む。撮り直し・別の学期の分を見込んで 5 回
+const USER_DAILY_ATTEMPTS = 5;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // Anthropic の画像上限
 const MEDIA_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const SEMESTER_KEY = /^\d{4}-(春|秋)$/;
@@ -62,9 +66,12 @@ export const readTimetable = onCall(
 
     // ── 使用枠を先に押さえる（同時に2回押されても1回分しか使わない）
     const usageRef = db.doc(`ocrUsage/${uid}__${semesterKey}`);
-    const dailyRef = db.doc(`ocrDaily/${jstDay()}`);
+    const day = jstDay();
+    const dailyRef = db.doc(`ocrDaily/${day}`);
+    // 1 人・1 日の試行回数（uid を持つので、アカウント削除のときに cleanupOnUserDelete が消す）
+    const userDailyRef = db.doc(`ocrUserDaily/${uid}__${day}`);
     await db.runTransaction(async (tx) => {
-      const [usage, daily] = await Promise.all([tx.get(usageRef), tx.get(dailyRef)]);
+      const [usage, daily, userDaily] = await Promise.all([tx.get(usageRef), tx.get(dailyRef), tx.get(userDailyRef)]);
       if (usage.exists) {
         const u = usage.data();
         const startedMs = u.startedAt?.toMillis?.() ?? 0;
@@ -74,6 +81,8 @@ export const readTimetable = onCall(
         }
       }
       if ((daily.data()?.count ?? 0) >= DAILY_CAP) throw new HttpsError("resource-exhausted", "daily-cap");
+      if ((userDaily.data()?.count ?? 0) >= USER_DAILY_ATTEMPTS) throw new HttpsError("resource-exhausted", "daily-cap");
+      tx.set(userDailyRef, { uid, day, count: FieldValue.increment(1) }, { merge: true });
       tx.set(usageRef, { uid, semesterKey, status: "pending", startedAt: FieldValue.serverTimestamp() });
       tx.set(dailyRef, { count: FieldValue.increment(1) }, { merge: true });
     });
@@ -223,8 +232,16 @@ async function notifyComment({ postRef, comment, url }) {
   const from = comment.authorUid;
   const targets = new Map(); // uid → "post" | "reply"
   if (post.authorUid && post.authorUid !== from) targets.set(post.authorUid, "post");
-  let replyTo = comment.mentionUid ?? null;
-  if (!replyTo && comment.parentId) {
+  // 返信先。mentionUid・parentId はクライアントが書く値なので、そのまま宛先・文書 id にしない（2026-12-01 点検）。
+  // 以前は好きな uid を mentionUid に入れれば、その人に「あなたのコメントに返信がありました」を
+  // 自分の文面で（回数の制限なく）送れた。→ **その投稿で実際にコメントしている人** のときだけ使う。
+  // 違えば親コメントの書き手に戻す（返信の本来の宛先）。
+  let replyTo = null;
+  if (isUid(comment.mentionUid) && comment.mentionUid !== from) {
+    const hit = await postRef.collection("comments").where("authorUid", "==", comment.mentionUid).limit(1).get();
+    if (!hit.empty) replyTo = comment.mentionUid;
+  }
+  if (!replyTo && isDocId(comment.parentId)) {
     replyTo = (await postRef.collection("comments").doc(comment.parentId).get()).data()?.authorUid ?? null;
   }
   if (replyTo && replyTo !== from && !targets.has(replyTo)) targets.set(replyTo, "reply");
@@ -283,7 +300,8 @@ export const pushOnChatMessage = onDocumentCreated({ document: "chats/{chatId}/m
   const chat = (await db.doc(`chats/${chatId}`).get()).data();
   const participants = Array.isArray(chat?.participants) ? chat.participants : [];
   const from = m.senderUid;
-  if (!participants.includes(from)) return;
+  // 部屋は 2 人だけ（規則 isValidNewChat）。それ以外の形の部屋（規則を締める前に作られたもの）には通知しない
+  if (participants.length !== 2 || !participants.includes(from)) return;
   const messages = [];
   const tokenRefs = new Map();
   for (const uid of participants) {
@@ -305,7 +323,7 @@ export const pushOnChatMessage = onDocumentCreated({ document: "chats/{chatId}/m
 });
 
 // アカウントが削除されたら、その人の記録をサーバー側でも消す:
-//   ocrUsage（時間割読み取りの利用記録）· pushTokens（通知の端末トークン）· pushThrottle
+//   ocrUsage・ocrUserDaily（時間割読み取りの利用記録）· pushTokens（通知の端末トークン）· pushThrottle
 // docs/legal/PRIVACY.md 第6項「アカウント削除まで」の裏付け。
 // （どれもアプリからは読み書きできないので、アプリの deleteSelfData では消せない）
 // v2 には「ユーザー削除後」のトリガーが無いため、ここだけ v1 を使う。
@@ -314,7 +332,7 @@ export const cleanupOnUserDelete = functionsV1
   .auth.user()
   .onDelete(async (user) => {
     let count = 0;
-    for (const col of ["ocrUsage", "pushTokens", "pushThrottle"]) {
+    for (const col of ["ocrUsage", "ocrUserDaily", "pushTokens", "pushThrottle"]) {
       const snap = await db.collection(col).where("uid", "==", user.uid).get();
       await Promise.all(snap.docs.map((d) => d.ref.delete()));
       count += snap.size;

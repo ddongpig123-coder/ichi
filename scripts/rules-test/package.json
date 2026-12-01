@@ -5,7 +5,8 @@
   "type": "module",
   "description": "firestore.rules 에뮬레이터 테스트 (규칙을 바꾸면 배포 전에 npm test)",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-ichi-rules \"node run-all.mjs\""
+    "test": "firebase emulators:exec --only firestore --project demo-ichi-rules \"node run-all.mjs\"",
+    "test:storage": "firebase emulators:exec --only storage --project demo-ichi-rules \"node storage/uploads.storage.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "4.0.1",
