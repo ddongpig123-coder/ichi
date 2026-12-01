@@ -19,17 +19,12 @@ import {
 import { GradRecords, type Classified } from "../src/components/graduation/GradRecords";
 import { ZoneDiagnosis } from "../src/components/graduation/ZoneDiagnosis";
 import { AllocationCAN } from "../src/components/graduation/AllocationCAN";
-import { INTERDISCIPLINARY_MATH_ALLOCATION } from "../src/data/allocationInterdisciplinaryMath";
 import { RequiredCourses } from "../src/components/graduation/RequiredCourses";
 import { LAW_REQUIRED } from "../src/data/requiredCoursesLaw";
 import { MANAGEMENT_REQUIRED } from "../src/data/requiredCoursesManagement";
-import { MANAGEMENT_ALLOCATION } from "../src/data/allocationManagement";
-import { AGRICULTURE_ALLOCATION, AGRICULTURE_CAN_EXTRA_ZONES } from "../src/data/allocationAgriculture";
-import { LAW_ALLOCATION } from "../src/data/allocationLaw";
-import { POLITICALECONOMICS_ALLOCATION } from "../src/data/allocationPoliticalEconomics";
-import { GLOBAL_JAPANESE_ALLOCATION } from "../src/data/allocationGlobalJapanese";
-import { LITERATURE_ALLOCATION } from "../src/data/allocationLiterature";
-import { INFO_COMMUNICATION_ALLOCATION, INFO_COMMUNICATION_CAN_EXTRA_ZONES } from "../src/data/allocationInfoCommunication";
+import { AGRICULTURE_CAN_EXTRA_ZONES } from "../src/data/allocationAgriculture";
+import { INFO_COMMUNICATION_CAN_EXTRA_ZONES } from "../src/data/allocationInfoCommunication";
+import { allocationCoursesFor, allocationGakkaFilter } from "../src/data/allocationIndex";
 import {
   FACULTIES, facultyById, facultyFromDept, bandForAdmissionYear, resolveZones,
   MEIJI, type Faculty, type FBand,
@@ -295,25 +290,10 @@ export default function GraduationScreen() {
   const recCtx = isCommerce ? undefined : zoneCtx ?? undefined;
   const ctxRecords = records.filter((r) => r.ctx === recCtx);
   // 科目配当表（CAN）: 総合数理・経営・農・法・政治経済・国際日本・文・情報コミュニケーション が整備済み（理工のみ未整備）。
-  const allocCourses = selFaculty?.id === "interdisciplinary-math" && deptId
-    ? INTERDISCIPLINARY_MATH_ALLOCATION[deptId] ?? null
-    : selFaculty?.id === "agriculture" && deptId
-    ? AGRICULTURE_ALLOCATION[deptId] ?? null
-    : selFaculty?.id === "politicaleconomics" && deptId
-    ? POLITICALECONOMICS_ALLOCATION[deptId] ?? null
-    : selFaculty?.id === "literature" && deptId
-    ? LITERATURE_ALLOCATION[deptId] ?? null
-    : selFaculty?.id === "global-japanese"
-    ? GLOBAL_JAPANESE_ALLOCATION[isRyugakusei ? "ryugakusei" : "domestic"] ?? null
-    : selFaculty?.id === "law"
-    ? LAW_ALLOCATION
-    : selFaculty?.id === "management"
-    ? MANAGEMENT_ALLOCATION
-    : selFaculty?.id === "info-communication"
-    ? INFO_COMMUNICATION_ALLOCATION
-    : null;
+  // 引き当ては時間割メーカー（必修の自動提案）と共通 — src/data/allocationIndex.ts
+  const allocCourses = allocationCoursesFor(selFaculty?.id, deptId, isRyugakusei);
   // 経営・法は学科/コースで専門科目を絞る（canDepartments を deptId で選択）。
-  const gakkaFilter = selFaculty?.id === "management" || selFaculty?.id === "law" ? deptId : null;
+  const gakkaFilter = allocationGakkaFilter(selFaculty?.id, deptId);
   // 他学部の科目 → 区分（便覧の科目配当表で。表記ゆれは NFKC・空白無視）。表に無い科目は利用者が区分を選ぶ
   const allocIndex = useMemo(() => {
     const m = new Map<string, { zone: string; units: number }>();
