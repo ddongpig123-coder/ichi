@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import {
-  doc, setDoc, addDoc, updateDoc, collection, serverTimestamp, writeBatch, Timestamp, increment,
+  doc, getDoc, setDoc, addDoc, updateDoc, collection, serverTimestamp, writeBatch, Timestamp, increment,
 } from "firebase/firestore";
 
 const RULES = process.argv[2] ?? fileURLToPath(new URL("../../firestore.rules", import.meta.url));
@@ -95,13 +95,14 @@ await t("🔴 메시지: 시각을 마음대로 → 거부",
 await t("🔴 메시지: 남의 사진 경로 → 거부",
   assertFails(addDoc(msgs, { senderUid: "alice", text: "", images: ["uploads/bob/1-abc.jpg"], createdAt: serverTimestamp() })));
 
-// 구 경로(아주 옛 앱)도 같은 조건
-await t("구 경로 쪽지: 옛 앱 그대로 방 만들기",
-  assertSucceeds(setDoc(doc(alice, `schools/${SCHOOL}/chats/alice_bob`), { participants: ["alice", "bob"], lastMessageAt: serverTimestamp() })));
+// 구 경로 schools/{sd}/chats 는 닫혔다(#91, 2026-12-01) — 올바른 모양이어도 전부 거부.
+// 여기를 다시 열면 「방 먼저 만들어 엿보기」가 구 경로에서 되살아난다(자세한 시험은 chats.test.mjs)
+await t("🔴 구 경로 쪽지: 올바른 2명 방도 → 거부(경로가 닫힘)",
+  assertFails(setDoc(doc(alice, `schools/${SCHOOL}/chats/alice_bob`), { participants: ["alice", "bob"], lastMessageAt: serverTimestamp() })));
 await t("🔴 구 경로 쪽지: 3명 방 → 거부",
   assertFails(setDoc(doc(mallory, `schools/${SCHOOL}/chats/bob_carol`), { participants: ["bob", "carol", "mallory"] })));
-await t("🔴 구 경로 쪽지: 참가자 바꾸기 → 거부",
-  assertFails(updateDoc(doc(alice, `schools/${SCHOOL}/chats/alice_bob`), { participants: ["alice", "mallory"] })));
+await t("🔴 구 경로 쪽지: 방 읽기 → 거부",
+  assertFails(getDoc(doc(alice, `schools/${SCHOOL}/chats/alice_bob`))));
 
 // ── ② 친구 신청 status ─────────────────────────────────────
 await t("친구: 받은 사람이 거절(pending → rejected)",

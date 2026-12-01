@@ -90,8 +90,8 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 ### ✅ 「구조 문제 3개」는 다 풀렸다 (S2·S3, 2026-11-05까지)
 1. ~~`src/data/departments.ts` 메이지 하드코딩~~ → `DEPARTMENTS_BY_SCHOOL`(학교별) + `hasDepartmentData` 로 데이터 없는 학교는 UI 자체를 숨김
 2. ~~학교 게시판에 소속 검증 없음~~ → `firestore.rules` `belongsToSchool()`. **읽기는 개방, 쓰기만 학교 일치**(BOARD-ACCESS §3-3)
-3. ~~채팅이 학교 스코프~~ → `chats/` 최상위로 이전. 구 경로 `schools/{sd}/chats` 는 **구앱용으로 아직 열려 있다**
-   → 🔴 남은 일: `migrate-chats-to-global.mjs` 가 「옮긴 방 0」 연속이면 구 경로 쓰기를 닫는다(SECURITY-1.1 §1-2)
+3. ~~채팅이 학교 스코프~~ → `chats/` 최상위로 이전. 구 경로 `schools/{sd}/chats` 는 **#91 로 닫았다**(12/01 조건 충족 — 마지막 쓰기 10/31·「옮긴 방 0」. 규칙 블록 삭제, 문서는 남김)
+   → 🔴 구 경로에 chats 규칙을 되살리지 말 것(타교 유저에게 보낸 쪽지가 영영 안 간다). 실효는 `npm run deploy:rules` 뒤(SECURITY-1.1 §1-2)
 
 ### 🔴 그래서 지금 태희 쪽에 남은 것 (이 순서)
 1. **#50 머지 → 규칙 배포(준희 `npm run deploy:rules`)** — 친구 수락 없는 관계 차단 + 초대 토큰 경로 + 좋아요 1인1회 + 하한 0 + tag 상한.
