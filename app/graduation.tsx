@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,18 +34,23 @@ import {
   FACULTIES, facultyById, facultyFromDept, bandForAdmissionYear, resolveZones,
   MEIJI, type Faculty, type FBand,
 } from "../src/data/facultyMasters";
-import { ENROLLMENT_YEAR, gradeFromAdmissionYear } from "../src/data/semesterTimetables";
+import { ENROLLMENT_YEAR, gradeFromAdmissionYear, getCurrentAcademicYear, getCurrentSemester } from "../src/data/semesterTimetables";
 import { HeaderBackButton } from "../src/components/common/ScreenHeader";
 import { DEPARTMENTS_BY_SCHOOL } from "../src/data/departments";
+import { SCHOOLS, OVERSEAS_DOMAIN } from "../src/data/schools";
+import { OPERATOR_CONTACT_EMAIL, binranMailUrl } from "../src/config/contact";
+import { notify } from "../src/utils/dialog";
 
 const GRADES = [1, 2, 3, 4];
 const MEIJI_DOMAIN = MEIJI;
 
 // 学校レベルの対応状況。学部マスターは明治の全10学部を整備済み（商=配当表まで / 他9=区分のみ）。
 // 明治以外の学校・学校未設定のみ「準備中」。通信失敗など不明時は fail-open。
-type SchoolCoverage = "meiji" | "school" | "noschool";
+type SchoolCoverage = "meiji" | "school" | "noschool" | "overseas";
 function schoolCoverageOf(schoolDomain: string | null): SchoolCoverage {
   if (schoolDomain == null) return "noschool";
+  // 海外大学（交換留学生）: 卒業要件は在籍する海外大学の基準なので対象外。便覧の依頼も出さない
+  if (schoolDomain === OVERSEAS_DOMAIN) return "overseas";
   if (schoolDomain !== MEIJI_DOMAIN) return "school";
   return "meiji";
 }
@@ -86,6 +91,9 @@ export default function GraduationScreen() {
 
   // 自コース（基幹科目の自/他判定）+ CAN(履修できる科目) 用の現在学年。
   const [grade, setGrade] = useState(3);
+  // 学部・入学年度などの設定欄は、学部が決まっていれば1行の要約に畳む（S8 / I-6, 2026-11-28）。
+  // 「変更」で開く。学部が未選択のときは常に開いている
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [courseId, setCourseId] = useState<CourseId | null>(null);
   const selectedCourse = COURSES_2021.find((c) => c.id === courseId) ?? null;
   const gradeLocked = grade < 3; // 基幹科目は3・4年配当
@@ -261,6 +269,14 @@ export default function GraduationScreen() {
   }, [user, profileReady, admissionYear]);
 
   const coverage = schoolCoverageOf(schoolDomain);
+
+  // 便覧の提供メール（件名・本文に学校名を入れておく。PDF・写真はメールアプリで添付してもらう）
+  function sendBinranMail() {
+    const school = SCHOOLS.find((s) => s.domain === schoolDomain);
+    const schoolName = school ? (language === "ko" ? school.nameKo : school.nameJa) : "";
+    const url = binranMailUrl(t("grad.binranMailSubject"), t("grad.binranMailBody").replace("{school}", schoolName));
+    Linking.openURL(url).catch(() => notify(t("grad.binranMailFailed"), OPERATOR_CONTACT_EMAIL));
+  }
   // 明治以外の学校・学校未設定のみブロック。profileReady/schoolReady 前や不明時は fail-open。
   const blocked = profileReady && schoolReady && coverage !== "meiji" && !override;
 
@@ -274,6 +290,10 @@ export default function GraduationScreen() {
     ? resolveZones(selBand, deptId, isRyugakusei)
     : null;
   const zoneBaseline = zoneCtx ? (zoneBaselines[zoneCtx] ?? {}) : {};
+  // 修得記録はこの画面の学部のものだけを数える（2026-11-30: 商学部以外にも記録を広げた）。
+  // 商学部の記録は ctx なし（従来どおり）、他学部は ctx = zoneCtx
+  const recCtx = isCommerce ? undefined : zoneCtx ?? undefined;
+  const ctxRecords = records.filter((r) => r.ctx === recCtx);
   // 科目配当表（CAN）: 総合数理・経営・農・法・政治経済・国際日本・文・情報コミュニケーション が整備済み（理工のみ未整備）。
   const allocCourses = selFaculty?.id === "interdisciplinary-math" && deptId
     ? INTERDISCIPLINARY_MATH_ALLOCATION[deptId] ?? null
@@ -294,6 +314,32 @@ export default function GraduationScreen() {
     : null;
   // 経営・法は学科/コースで専門科目を絞る（canDepartments を deptId で選択）。
   const gakkaFilter = selFaculty?.id === "management" || selFaculty?.id === "law" ? deptId : null;
+  // 他学部の科目 → 区分（便覧の科目配当表で。表記ゆれは NFKC・空白無視）。表に無い科目は利用者が区分を選ぶ
+  const allocIndex = useMemo(() => {
+    const m = new Map<string, { zone: string; units: number }>();
+    for (const c of allocCourses ?? []) {
+      const k = c.name.normalize("NFKC").replace(/\s+/g, "");
+      if (!m.has(k)) m.set(k, { zone: c.zone, units: c.units });
+    }
+    return m;
+  }, [allocCourses]);
+  const zoneClassify = useCallback(
+    (name: string): Classified | null => allocIndex.get(name.normalize("NFKC").replace(/\s+/g, "")) ?? null,
+    [allocIndex],
+  );
+  // 記録（取得済）で入った単位を区分ごとに。手入力（＋/−）の値に足して ZoneDiagnosis に渡す
+  const zoneFromRecords = useMemo(() => {
+    const sum: Record<string, number> = {};
+    if (isCommerce) return sum;
+    for (const r of ctxRecords) if (r.status === "passed") sum[r.zone] = (sum[r.zone] ?? 0) + r.units;
+    return sum;
+  }, [isCommerce, ctxRecords]);
+  const zoneShown = useMemo(() => {
+    const out: Record<string, number> = { ...zoneBaseline };
+    for (const [z, u] of Object.entries(zoneFromRecords)) out[z] = (out[z] ?? 0) + u;
+    return out;
+  }, [zoneBaseline, zoneFromRecords]);
+
   // CANの区分リスト＝要件マスターの区分（自由選択を除く）＋ 最低単位0で要件表に出ない区分（農の卒論関係など）。
   const canZones = useMemo(() => {
     const base = (resolvedZones?.zones ?? [])
@@ -343,11 +389,11 @@ export default function GraduationScreen() {
     () =>
       isCommerce
         ? {
-            calc: calcGrad(master, baseline, records, courseId, false),
-            projected: calcGrad(master, baseline, records, courseId, true),
+            calc: calcGrad(master, baseline, ctxRecords, courseId, false),
+            projected: calcGrad(master, baseline, ctxRecords, courseId, true),
           }
         : null,
-    [isCommerce, master, baseline, records, courseId],
+    [isCommerce, master, baseline, ctxRecords, courseId],
   );
   const calc = commerceCalc?.calc ?? null;
   const projected = commerceCalc?.projected ?? null;
@@ -378,10 +424,18 @@ export default function GraduationScreen() {
   // 記録の追加・状態変更 → どの区分に何単位入ったかを表示
   const zoneLabel = (id: string) => master.zones.find((z) => z.id === id)?.nameJa ?? id;
   function applyRecords(next: GradRecord[], subject: string, status: RecordStatus) {
-    const before = calcGrad(master, baseline, records, courseId, false);
-    const after = calcGrad(master, baseline, next, courseId, false);
-    const ds = diffZones(before, after);
     setRecords(next);
+    if (!isCommerce) {
+      // 他学部: どの区分に何単位入ったかだけ出す（区分の判定は ZoneDiagnosis が手入力と合わせて行う）
+      const rec = next.filter((r) => r.ctx === recCtx).find((r) => r.name === subject);
+      if (status === "inProgress") setDelta(`${subject}：${t("grad.rec.deltaPlanned")}`);
+      else if (status === "failed" || !rec) setDelta(`${subject}：${t("grad.rec.deltaNone")}`);
+      else setDelta(`${subject} → ${zoneLabelAny(rec.zone)} +${rec.units}`);
+      return;
+    }
+    const before = calcGrad(master, baseline, ctxRecords, courseId, false);
+    const after = calcGrad(master, baseline, next.filter((r) => r.ctx === recCtx), courseId, false);
+    const ds = diffZones(before, after);
     if (status === "inProgress") {
       setDelta(`${subject}：${t("grad.rec.deltaPlanned")}`);
     } else if (ds.length === 0) {
@@ -395,8 +449,14 @@ export default function GraduationScreen() {
       setDelta(`${subject} → ${parts.join(" / ")}`);
     }
   }
+  // 区分名（商学部は master、他学部は便覧の区分）
+  const zoneLabelAny = (id: string) =>
+    (isCommerce ? master.zones : resolvedZones?.zones ?? []).find((z) => z.id === id)?.nameJa ?? id;
   function addRecord(r: Omit<GradRecord, "id" | "createdAt">) {
-    const rec: GradRecord = { ...r, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now() };
+    const rec: GradRecord = {
+      ...r, ...(recCtx ? { ctx: recCtx } : {}),
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now(),
+    };
     applyRecords([...records, rec], r.name, r.status);
   }
   function setRecordStatus(id: string, status: RecordStatus) {
@@ -414,7 +474,7 @@ export default function GraduationScreen() {
   }
 
   // 時間割の候補のうち、まだ記録していないもの（同じ学期・同じ科目名で判定）
-  const recordedKeys = new Set(records.map((r) => `${r.name}|${r.semesterKey ?? ""}`));
+  const recordedKeys = new Set(ctxRecords.map((r) => `${r.name}|${r.semesterKey ?? ""}`));
   const suggestions = ttSubjects.filter((s) => !recordedKeys.has(`${s.name}|${s.semesterKey}`));
 
   function goBack() {
@@ -442,6 +502,7 @@ export default function GraduationScreen() {
                 facultyPinnedRef.current = true;
                 skipDeptResetRef.current = false; // 手動変更では必ず学科を既定化する
                 setFacultyId(f.id);
+                setSettingsOpen(true); // 選んだ直後に畳まない（入学年度・学年も続けて選ぶため）
               }}
             >
               <Text style={[styles.courseChipText, on && styles.courseChipTextOn]}>{facultyName(f.nameJa, language)}</Text>
@@ -560,12 +621,14 @@ export default function GraduationScreen() {
       </View>
 
       {blocked ? (
-        <View style={styles.content}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}>
           <View style={styles.soonCard}>
             <Ionicons name="construct-outline" style={styles.soonIcon} />
             <Text style={styles.soonTitle}>{t("grad.soonTitle")}</Text>
             <Text style={styles.soonBody}>
-              {coverage === "noschool"
+              {coverage === "overseas"
+                ? t("grad.soonOverseas")
+                : coverage === "noschool"
                 ? t("grad.soonNoSchool")
                 : coverage === "school"
                 ? t("grad.soonSchool")
@@ -579,12 +642,75 @@ export default function GraduationScreen() {
               <Text style={styles.soonBrowseText}>{t("grad.soonBrowse")}</Text>
             </TouchableOpacity>
           </View>
-        </View>
+
+          {/* 便覧を送ってください（学内限定で手に入りにくいので、その学校の学生に頼む — COLLAB §10-2）。
+              学校が未設定の人は先に学校を選んでもらうので出さない */}
+          {coverage === "school" && (
+            <View style={styles.binranCard}>
+              <Ionicons name="book-outline" style={styles.binranIcon} />
+              <Text style={styles.binranTitle}>{t("grad.binranTitle")}</Text>
+              <Text style={styles.binranBody}>{t("grad.binranBody")}</Text>
+              <TouchableOpacity style={styles.binranButton} onPress={sendBinranMail}>
+                <Ionicons name="mail-outline" size={16} color="#fff" />
+                <Text style={styles.binranButtonText}>{t("grad.binranMail")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.binranSub} onPress={() => router.push("/contact")}>
+                <Text style={styles.binranSubText}>{t("grad.binranContact")}</Text>
+              </TouchableOpacity>
+              <Text style={styles.binranNote}>{t("grad.binranPrivacy")}</Text>
+            </View>
+          )}
+        </ScrollView>
       ) : (
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}>
-        {/* 学部・入学年度・学科・在籍区分セレクタ（全学部共通） */}
-        {facultyChips}
-        {selectorsBlock}
+        {/* 学部・入学年度・学科・在籍区分セレクタ（全学部共通）。決まっていれば要約1行に畳む（I-6） */}
+        {selFaculty && !settingsOpen ? (
+          <TouchableOpacity style={styles.settingsSummary} onPress={() => setSettingsOpen(true)} activeOpacity={0.7}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsSummaryTitle} numberOfLines={1}>{facultyName(selFaculty.nameJa, language)}</Text>
+              <Text style={styles.settingsSummaryText} numberOfLines={2}>
+                {[
+                  isCommerce ? commerceBandLabel : selBand?.labelJa,
+                  `${grade}年`,
+                  deptList?.find((d) => d.id === deptId)?.nameJa,
+                  !isCommerce && selFaculty.residencyVariable
+                    ? t(isRyugakusei ? "grad.residencyRyu" : "grad.residencyDom")
+                    : null,
+                ].filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+            <Text style={styles.settingsChange}>{t("grad.settingsChange")}</Text>
+            <Ionicons name="chevron-down" size={16} color={theme.primary} />
+          </TouchableOpacity>
+        ) : (
+          <>
+            {facultyChips}
+            {selectorsBlock}
+            {selFaculty ? (
+              <TouchableOpacity style={styles.settingsClose} onPress={() => setSettingsOpen(false)}>
+                <Text style={styles.settingsChange}>{t("grad.settingsClose")}</Text>
+                <Ionicons name="chevron-up" size={16} color={theme.primary} />
+              </TouchableOpacity>
+            ) : null}
+          </>
+        )}
+
+        {/* 講義検索へ（I-3）: 足りない区分を見ながらそのまま授業を探して時間割に入れる。学部を引き継ぐ */}
+        {selFaculty ? (
+          <TouchableOpacity
+            style={styles.searchCta}
+            onPress={() =>
+              router.push(
+                `/course-search?year=${getCurrentAcademicYear()}&semester=${getCurrentSemester()}` +
+                `&dept=${encodeURIComponent(selFaculty.nameJa)}`
+              )
+            }
+            accessibilityRole="button"
+          >
+            <Ionicons name="search-outline" size={15} color={theme.primary} />
+            <Text style={styles.searchCtaText}>{t("grad.searchCourses")}</Text>
+          </TouchableOpacity>
+        ) : null}
 
         {/* 学部未選択（プロフィールの学部から推定できなかった場合） */}
         {!selFaculty ? (
@@ -601,9 +727,29 @@ export default function GraduationScreen() {
               theme={theme}
               t={t}
               master={resolvedZones}
-              baseline={zoneBaseline}
+              baseline={zoneShown}
               onStep={stepZone}
               hasAllocation={!!allocCourses}
+            />
+
+            {/* 修得記録（2026-11-30〜 商学部以外も）: 時間割の科目を「取得済」にすると配当表の区分に入る。
+                表に無い科目は区分を選んで追加。手入力（＋/−）は過去ぶんの合計用としてそのまま */}
+            <GradRecords
+              theme={theme}
+              t={t}
+              zones={resolvedZones.zones.map((z) => ({ id: z.id, nameJa: z.nameJa }))}
+              records={ctxRecords}
+              suggestions={suggestions}
+              timetableState={ttState}
+              classify={zoneClassify}
+              delta={delta}
+              onAdd={addRecord}
+              onStatus={setRecordStatus}
+              onDelete={deleteRecord}
+              canToggleOwn={() => false}
+              onToggleOwn={toggleOwn}
+              exportBackup={() => serializeGradState({ version: 2, records, baseline, courseId, zoneBaselines, ui: uiState })}
+              importBackup={importBackup}
             />
 
             {/* 必修科目（配当表の必修を整備済みの学部のみ） */}
@@ -721,8 +867,8 @@ export default function GraduationScreen() {
         <GradRecords
           theme={theme}
           t={t}
-          master={master}
-          records={records}
+          zones={master.zones.map((z) => ({ id: z.id, nameJa: z.nameJa }))}
+          records={ctxRecords}
           suggestions={suggestions}
           timetableState={ttState}
           classify={classify}
@@ -912,6 +1058,21 @@ function makeStyles(theme: Theme) {
 
     content: { paddingHorizontal: 16 },
     sectionLabel: { fontSize: 12, color: theme.textSecondary, fontWeight: "700", marginTop: 8, marginBottom: 6 },
+    settingsSummary: {
+      flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8,
+      backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: 12,
+      paddingHorizontal: 14, paddingVertical: 11,
+    },
+    settingsSummaryTitle: { fontSize: 14, fontWeight: "800", color: theme.textPrimary },
+    settingsSummaryText: { fontSize: 12, color: theme.textSecondary, marginTop: 2, lineHeight: 17 },
+    settingsChange: { fontSize: 12.5, fontWeight: "700", color: theme.primary },
+    settingsClose: { flexDirection: "row", alignItems: "center", alignSelf: "flex-end", gap: 4, marginTop: 10, paddingVertical: 4 },
+    searchCta: {
+      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 10,
+      borderWidth: 1, borderColor: theme.primary + "55", backgroundColor: theme.primary + "10",
+      borderRadius: 10, paddingVertical: 10,
+    },
+    searchCtaText: { fontSize: 13, fontWeight: "700", color: theme.primary },
     zonesIntro: { fontSize: 11.5, color: theme.textSecondary, marginTop: 14, lineHeight: 16 },
 
     seg: {
@@ -1070,6 +1231,23 @@ function makeStyles(theme: Theme) {
       paddingHorizontal: 16, paddingVertical: 11,
     },
     soonBrowseText: { fontSize: 12.5, fontWeight: "700", color: theme.textSecondary },
+
+    // 便覧を送ってください
+    binranCard: {
+      backgroundColor: theme.primary + "12", borderWidth: 1, borderColor: theme.primary + "40", borderRadius: 16,
+      padding: 20, marginTop: 14, alignItems: "center",
+    },
+    binranIcon: { fontSize: 28, marginBottom: 8, color: theme.primary },
+    binranTitle: { fontSize: 15, fontWeight: "800", color: theme.textPrimary, textAlign: "center" },
+    binranBody: { fontSize: 12.5, color: theme.textSecondary, marginTop: 8, textAlign: "center", lineHeight: 19 },
+    binranButton: {
+      flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: theme.primary, borderRadius: 10,
+      paddingHorizontal: 18, paddingVertical: 11, marginTop: 16,
+    },
+    binranButtonText: { fontSize: 13.5, fontWeight: "800", color: "#fff" },
+    binranSub: { marginTop: 10, paddingVertical: 6, paddingHorizontal: 10 },
+    binranSubText: { fontSize: 12.5, fontWeight: "700", color: theme.primary },
+    binranNote: { fontSize: 10.5, color: theme.textSecondary, marginTop: 10, textAlign: "center", lineHeight: 15 },
 
     disclaimer: {
       backgroundColor: theme.accent + "14", borderRadius: 10, padding: 12, marginTop: 18,

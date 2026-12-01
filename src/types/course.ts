@@ -19,8 +19,11 @@ export interface Course {
   id: string;
   name: string;             // 講義名（例: マーケティング企画Ａ）
   teacher: string;          // 教員名
-  day: Day;
-  period: Period;
+  // 🔑 両方 null = 曜日・時限の決まっていない講義（集中講義・オンデマンド・メディア〔M〕）。
+  //    時間割に入れると「その他」欄に入る（I-8, 2026-11-20）。クローラーも null で出す
+  //    （scripts/crawl-syllabus.mjs・load-firestore.mjs）。時間割メーカーの自動配置からは外れる。
+  day: Day | null;
+  period: Period | null;
   semester: Semester;
   year: number;             // 開講年度（例: 2026）
   campus: string | null;    // キャンパス（例: 駿河台）
@@ -36,6 +39,9 @@ export interface Course {
   // array-contains でクエリ語の1-gramを引き当て → クライアントで全文含有を再判定する。
   // 生成規則は src/utils/ngram.ts の makeBigrams（クローラー load-firestore.mjs と同一実装）。
   nameGrams: string[];
+  // 教員名の2-gram（同じ makeBigrams）。教員名だけで検索したとき候補を引くため（2026-11-28 追加）。
+  // それ以前に適載した文書には無い → scripts/add-teacher-grams.mjs で補う。無い文書は教員名検索に出ないだけ
+  teacherGrams?: string[];
   createdAt: number;
   // ※ confirmCount(クラウドソーシング確認数)はフィールドではなく confirms サブコレクションで管理。
   //   courses を update: false のまま保てる（Blaze不要）。CourseConfirm を参照。
