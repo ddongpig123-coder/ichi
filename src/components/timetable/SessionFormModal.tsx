@@ -19,8 +19,13 @@ export interface SessionFormValue {
   name: string;
   teacher: string;
   room: string;
+  campus?: string;
   color: string;
 }
+
+// 以前は講義検索から入れるとキャンパス名が「教室」に入っていた（〜2026-11-30）。
+// 教室欄がキャンパス名そのものなら、開いたときにキャンパス欄へ移して見せる（保存すると直る）
+const CAMPUS_LIKE = /^(駿河台|和泉|生田|中野|.+キャンパス)$/;
 
 interface SessionFormModalProps {
   visible: boolean;
@@ -47,6 +52,7 @@ export default function SessionFormModal({
   const [name, setName] = useState("");
   const [teacher, setTeacher] = useState("");
   const [room, setRoom] = useState("");
+  const [campus, setCampus] = useState("");
   const [color, setColor] = useState(PRESET_COLORS[0]);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -59,7 +65,11 @@ export default function SessionFormModal({
     if (visible) {
       setName(initialValue?.name ?? "");
       setTeacher(initialValue?.teacher ?? "");
-      setRoom(initialValue?.room ?? "");
+      const r0 = initialValue?.room ?? "";
+      const c0 = initialValue?.campus ?? "";
+      const legacy = !c0 && CAMPUS_LIKE.test(r0.trim());
+      setRoom(legacy ? "" : r0);
+      setCampus(legacy ? r0.trim() : c0);
       setColor(initialValue?.color ?? PRESET_COLORS[0]);
       setPaletteOpen(false);
     }
@@ -67,7 +77,8 @@ export default function SessionFormModal({
 
   function handleSubmit() {
     if (!name.trim()) return;
-    onSubmit({ name: name.trim(), teacher: teacher.trim(), room: room.trim(), color });
+    const c = campus.trim();
+    onSubmit({ name: name.trim(), teacher: teacher.trim(), room: room.trim(), ...(c ? { campus: c } : {}), color });
   }
 
   // 誤タップ防止: 削除は確認してから
@@ -125,6 +136,13 @@ export default function SessionFormModal({
             placeholderTextColor={theme.textSecondary}
             value={room}
             onChangeText={setRoom}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder={t("timetable.campus")}
+            placeholderTextColor={theme.textSecondary}
+            value={campus}
+            onChangeText={setCampus}
           />
 
           <Text style={styles.label}>{t("timetable.color")}</Text>

@@ -79,7 +79,8 @@ function courseToSession(course: Course, palette: string[]): ClassSession {
     period: course.period,
     name: course.name,
     teacher: course.teacher,
-    room: course.campus ?? "",
+    room: "",
+    ...(course.campus ? { campus: course.campus } : {}),
     color: colorFor(course.name, palette),
   };
 }
