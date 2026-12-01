@@ -39,6 +39,11 @@ export interface CourseSearchParams {
   keyword: string;
   year: number;
   semester: Semester;
+  // 曜日・時限でも絞るとき（画面のチップ）。**上限で切る前**に絞るためにここで受け取る:
+  // 以前は 50 件に切ってから画面側で絞っていたので、該当が多い語（理工「英語」= 235 件）では
+  // 月2限の授業があっても、たまたま先頭 50 件に入らなければ「見つかりません」になっていた
+  day?: Day | null;
+  period?: Period | null;
 }
 
 function coursesRef(schoolDomain: string, deptId: string) {
@@ -91,12 +96,15 @@ export async function searchCourses(params: CourseSearchParams): Promise<Course[
     candidates.push({ ...(d.data() as Course), id: d.id });
   }
 
+  const day = params.day ?? null;
+  const period = params.period ?? null;
   return candidates
     .filter(
       (c) =>
         matchesQuery(c.name, keyword) ||
         normalizeForSearch(c.teacher).includes(normKeyword)
     )
+    .filter((c) => (day === null || c.day === day) && (period === null || c.period === period))
     .slice(0, COURSE_SEARCH_LIMIT);
 }
 

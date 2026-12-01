@@ -17,16 +17,19 @@ export const OTHER_ROW_HEIGHT = 36;
 
 interface Props {
   sessions: ClassSession[]; // その他の授業だけ（otherSessions() で絞ったもの）
-  onPressSession: (session: ClassSession) => void;
-  onAdd: () => void;
+  onPressSession?: (session: ClassSession) => void;
+  onAdd?: () => void;
+  // 見るだけ（友達の時間割）。追加の入口を出さず、授業が無ければ行ごと出さない
+  readOnly?: boolean;
 }
 
-export default function OtherSessionsRow({ sessions, onPressSession, onAdd }: Props) {
+export default function OtherSessionsRow({ sessions, onPressSession, onAdd, readOnly = false }: Props) {
   const { theme } = useTheme();
   const { t } = useI18n();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   if (sessions.length === 0) {
+    if (readOnly) return null;
     return (
       <TouchableOpacity style={styles.row} onPress={onAdd} accessibilityRole="button" activeOpacity={0.7}>
         <Ionicons name="add-circle-outline" size={15} color={theme.textSecondary} />
@@ -48,22 +51,25 @@ export default function OtherSessionsRow({ sessions, onPressSession, onAdd }: Pr
           <TouchableOpacity
             key={s.id}
             style={[styles.chip, { borderLeftColor: s.color, backgroundColor: `${s.color}22` }]}
-            onPress={() => onPressSession(s)}
-            accessibilityRole="button"
+            onPress={() => onPressSession?.(s)}
+            disabled={readOnly || !onPressSession}
+            accessibilityRole={readOnly ? "text" : "button"}
             activeOpacity={0.7}
           >
             <Text style={styles.chipText} numberOfLines={1}>{s.name}</Text>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity
-          style={styles.addChip}
-          onPress={onAdd}
-          accessibilityRole="button"
-          accessibilityLabel={t("timetable.otherAddTitle")}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="add" size={16} color={theme.textSecondary} />
-        </TouchableOpacity>
+        {!readOnly && (
+          <TouchableOpacity
+            style={styles.addChip}
+            onPress={onAdd}
+            accessibilityRole="button"
+            accessibilityLabel={t("timetable.otherAddTitle")}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="add" size={16} color={theme.textSecondary} />
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </View>
   );
