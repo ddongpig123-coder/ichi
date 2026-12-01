@@ -60,7 +60,8 @@ export async function createLoungePost(
   authorUid: string,
   title: string,
   body: string,
-  tag: string | null = null
+  tag: string | null = null,
+  images: string[] = []
 ): Promise<string> {
   // 本体と検索索引を1つのバッチで書く（掲示板の createPost と同じ）。
   const ref = doc(postsCol(loungeId));
@@ -75,6 +76,7 @@ export async function createLoungePost(
       likeCount: 0,
       createdAt: serverTimestamp(),
       ...(tag ? { tag } : {}),
+      ...(images.length ? { images } : {}),
     },
     loungePostIndexDoc(loungeId, ref.id),
     buildPostIndex(loungeId, authorUid, title, body)

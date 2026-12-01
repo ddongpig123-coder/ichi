@@ -25,6 +25,8 @@ import type { Theme } from "../../../src/theme/themes";
 import { LOUNGES, isQaLounge, loungeLabel, forestOfLounge, type LoungeId } from "../../../src/types/lounge";
 import { QA_TAGS } from "../../../src/types/board";
 import { offerPushAfter } from "../../../src/components/push/offerPush";
+import AttachPicker from "../../../src/components/attach/AttachPicker";
+import { uploadAttachImages, type PendingImage } from "../../../src/services/imageAttachService";
 
 export default function LoungeWriteScreen() {
   const insets = useSafeAreaInsets();
@@ -42,9 +44,12 @@ export default function LoungeWriteScreen() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // 添付写真（送信時にアップロード → パスを投稿に）
+  const [images, setImages] = useState<PendingImage[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [bannedWords, setBannedWords] = useState<string[]>([]);
   const canSubmit = title.trim().length > 0 && body.trim().length > 0;
-  const leave = useConfirmDiscard(title.trim().length > 0 || body.trim().length > 0);
+  const leave = useConfirmDiscard(title.trim().length > 0 || body.trim().length > 0 || images.length > 0);
 
   async function handleSubmit() {
     if (!title.trim()) { notify(t("post.titleRequired")); return; }
@@ -61,7 +66,19 @@ export default function LoungeWriteScreen() {
     setBannedWords([]);
     setSubmitting(true);
     try {
-      await createLoungePost(loungeId as LoungeId, user.uid, title.trim(), body.trim(), isQa ? tag : null);
+      let paths: string[] = [];
+      if (images.length) {
+        setUploading(true);
+        try {
+          paths = await uploadAttachImages(user.uid, images);
+        } catch (e) {
+          notify(t("attach.uploadFailed"));
+          return;
+        } finally {
+          setUploading(false);
+        }
+      }
+      await createLoungePost(loungeId as LoungeId, user.uid, title.trim(), body.trim(), isQa ? tag : null, paths);
       leave(() => router.back());
       // 初めての投稿のあとに 1 回だけ「コメントが付いたら通知しましょうか？」（RELEASE-PLAN N2）
       offerPushAfter("post", user.uid, language, t);
@@ -127,12 +144,14 @@ export default function LoungeWriteScreen() {
           </Text>
         )}
 
+        <AttachPicker images={images} onChange={setImages} />
+
         <TouchableOpacity
           style={[styles.submitBtn, (submitting || !canSubmit) && styles.disabled]}
           onPress={handleSubmit}
           disabled={submitting || !canSubmit}
         >
-          <Text style={styles.submitText}>{submitting ? t("post.submitting") : t("post.submit")}</Text>
+          <Text style={styles.submitText}>{uploading ? t("attach.uploading") : submitting ? t("post.submitting") : t("post.submit")}</Text>
         </TouchableOpacity>
       </ScrollView>
 

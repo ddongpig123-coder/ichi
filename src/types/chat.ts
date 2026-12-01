@@ -12,6 +12,8 @@ export interface ChatRoom {
 export interface ChatMessage {
   id: string;
   senderUid: string;
-  text: string;
+  text: string; // 写真だけのときは ""
+  // 添付写真（Storage のパス。2026-12-01〜）
+  images?: string[];
   createdAt: number;
 }

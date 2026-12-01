@@ -50,6 +50,7 @@ import type { ReportTargetType } from "../../../src/types/moderation";
 import type { Theme } from "../../../src/theme/themes";
 import { BOARDS, boardLabel, isQaBoard, qaTagLabel, type BoardId, type Post, type Comment } from "../../../src/types/board";
 import { offerPushAfter } from "../../../src/components/push/offerPush";
+import AttachedImages from "../../../src/components/attach/AttachedImages";
 
 const BEST_COLOR = "#E0A500"; // ベストアンサー（金）
 
@@ -605,6 +606,7 @@ export default function PostDetailScreen() {
           </View>
           <View style={styles.divider} />
           <Text style={styles.postBody}>{post.body}</Text>
+          <AttachedImages paths={post.images} />
           <View style={styles.actionRow}>
             <TouchableOpacity
               style={[styles.likeBtn, liked && styles.likeBtnActive]}

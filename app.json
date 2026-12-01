@@ -51,7 +51,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "時間割のスクリーンショットを選んで授業を読み取るために、写真へのアクセスを使います。",
+          "photosPermission": "時間割のスクリーンショットから授業を読み取るときや、掲示板・メッセージに写真を添付するときに、写真へのアクセスを使います。",
           "cameraPermission": "写真を撮って時間割を読み込む場合に、カメラを使います。",
           "microphonePermission": false
         }

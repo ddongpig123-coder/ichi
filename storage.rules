@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Firebase Storage 規則（2026-12-01〜 掲示板・メッセージの写真添付）
+// 配備: npm run deploy:rules（Firestore 規則と一緒に出る）。規則ファイル変更は太熙窓口・実行は準熙（停止線）。
+//
+// ・置き場所は uploads/{uid}/{ファイル名} だけ。それ以外は読み書きすべて拒否
+// ・読み: ログインしていれば誰でも（掲示板と同じ。メッセージの写真もパスを知っている人だけが見る）
+// ・作成: 本人のフォルダだけ / 登録アカウントだけ（匿名ゲストは不可 — 画像の悪用対策）/ 5MB 未満 / 画像だけ
+//         SVG は入れない（中にスクリプトを書けるため）
+// ・上書き・削除: 不可（法的対応のため投稿と同じく残す。MODERATION.md §1）
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /uploads/{uid}/{file} {
+      allow read: if request.auth != null;
+      // resource == null: 同じパスへの上書きを防ぐ（Storage では中身の上書きも create 扱いになるため）
+      allow create: if request.auth != null
+        && resource == null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && file.matches('[A-Za-z0-9._-]{1,80}')
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif|heic|heif)');
+      allow update, delete: if false;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

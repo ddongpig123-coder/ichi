@@ -91,15 +91,19 @@ export async function getOrCreateChat(
 export async function sendMessage(
   chatRoomId: string,
   senderUid: string,
-  text: string
+  text: string,
+  images: string[] = []
 ): Promise<void> {
   await addDoc(messagesCol(chatRoomId), {
     senderUid,
     text,
+    ...(images.length ? { images } : {}),
     createdAt: serverTimestamp(),
   });
+  // 一覧の「最後のメッセージ」: 写真だけなら「[写真]」（一覧は日本語固定の表示）
+  const preview = text || (images.length ? "[写真]" : "");
   await updateDoc(doc(chatsCol(), chatRoomId), {
-    lastMessage: text.length > 40 ? text.slice(0, 40) + "…" : text,
+    lastMessage: preview.length > 40 ? preview.slice(0, 40) + "…" : preview,
     lastMessageAt: serverTimestamp(),
     lastSenderUid: senderUid, // 未読バッジ判定（自分が送ったものは未読にしない）
   });

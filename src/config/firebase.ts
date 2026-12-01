@@ -8,6 +8,7 @@ import {
   type Persistence,
 } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const firebaseConfig = {
@@ -41,3 +42,5 @@ export const auth: Auth = initializeAuth(app, {
 });
 
 export const db = getFirestore(app);
+// 掲示板・メッセージの添付写真（2026-12-01〜。storage.rules）
+export const storage = getStorage(app);
