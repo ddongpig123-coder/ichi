@@ -103,11 +103,11 @@ await t("강의평: 남의 평 삭제 → 거부", assertFails(deleteDoc(doc(mei
 await t("강의평: 본인 평 삭제", assertSucceeds(deleteDoc(doc(mei, `${OFFICIAL}/reviews/mei`))));
 
 // ── boardMetas: 유저 생성 게시판 ──────────────────────────────
-await t("게시판 메타: 이름 30자", assertSucceeds(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b1`), { createdBy: "mei", label: "あ".repeat(30), description: "" })));
-await t("게시판 메타: 이름 31자 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b2`), { createdBy: "mei", label: "あ".repeat(31), description: "" })));
-await t("게시판 메타: 이름 빈 문자 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b3`), { createdBy: "mei", label: "", description: "" })));
-await t("게시판 메타: 설명 101자 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b4`), { createdBy: "mei", label: "x", description: "あ".repeat(101) })));
-await t("게시판 메타: createdBy 위조 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b5`), { createdBy: "other", label: "x", description: "" })));
+await t("게시판 메타: 이름 30자", assertSucceeds(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b1`), { createdBy: "mei", label: "あ".repeat(30), description: "", createdAt: serverTimestamp() })));
+await t("게시판 메타: 이름 31자 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b2`), { createdBy: "mei", label: "あ".repeat(31), description: "", createdAt: serverTimestamp() })));
+await t("게시판 메타: 이름 빈 문자 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b3`), { createdBy: "mei", label: "", description: "", createdAt: serverTimestamp() })));
+await t("게시판 메타: 설명 101자 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b4`), { createdBy: "mei", label: "x", description: "あ".repeat(101), createdAt: serverTimestamp() })));
+await t("게시판 메타: createdBy 위조 → 거부", assertFails(setDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b5`), { createdBy: "other", label: "x", description: "", createdAt: serverTimestamp() })));
 await t("🔴 게시판 메타: 남이 만든 게시판 수정 → 거부", assertFails(updateDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b_other`), { label: "乗っ取り" })));
 await t("게시판 메타: 남이 만든 게시판 삭제 → 거부", assertFails(deleteDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b_other`))));
 await t("게시판 메타: 본인 게시판 수정", assertSucceeds(updateDoc(doc(mei, `schools/${SCHOOL}/boardMetas/b1`), { label: "変更" })));

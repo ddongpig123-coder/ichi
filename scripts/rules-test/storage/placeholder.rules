@@ -1,0 +1,10 @@
+rules_version = '2';
+// 에뮬레이터를 띄우기 위한 자리표시(전부 거부). 실제 시험 대상인 저장소 루트의 storage.rules 는
+// uploads.storage.mjs 가 initializeTestEnvironment 로 올린다(firebase.json 은 이 폴더 밖 파일을 가리킬 수 없다).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

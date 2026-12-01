@@ -17,12 +17,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import type { ChatRoom, ChatMessage } from "../types/chat";
-
-function toMs(val: Timestamp | number | null | undefined): number {
-  if (!val) return Date.now();
-  if (typeof val === "number") return val;
-  return val.toMillis();
-}
+import { toMs } from "../utils/firestoreTime";
 
 // lastRead マップ（uid → Timestamp）を ms に正規化する。
 // 既読を書いた直後のローカルスナップショットは serverTimestamp が null で届くので
@@ -43,6 +38,8 @@ function mapChat(d: QueryDocumentSnapshot): ChatRoom {
   return {
     id: d.id,
     ...(data as Omit<ChatRoom, "id">),
+    // 一覧の文面は参加者が書く値。文字列でなければ空にする（<Text> に物を渡すと一覧ごと落ちる）
+    lastMessage: typeof data.lastMessage === "string" ? data.lastMessage : "",
     lastRead: toMsMap(data.lastRead),
     lastMessageAt: toMs(data.lastMessageAt),
     createdAt: toMs(data.createdAt),
@@ -91,15 +88,19 @@ export async function getOrCreateChat(
 export async function sendMessage(
   chatRoomId: string,
   senderUid: string,
-  text: string
+  text: string,
+  images: string[] = []
 ): Promise<void> {
   await addDoc(messagesCol(chatRoomId), {
     senderUid,
     text,
+    ...(images.length ? { images } : {}),
     createdAt: serverTimestamp(),
   });
+  // 一覧の「最後のメッセージ」: 写真だけなら「[写真]」（一覧は日本語固定の表示）
+  const preview = text || (images.length ? "[写真]" : "");
   await updateDoc(doc(chatsCol(), chatRoomId), {
-    lastMessage: text.length > 40 ? text.slice(0, 40) + "…" : text,
+    lastMessage: preview.length > 40 ? preview.slice(0, 40) + "…" : preview,
     lastMessageAt: serverTimestamp(),
     lastSenderUid: senderUid, // 未読バッジ判定（自分が送ったものは未読にしない）
   });
@@ -114,6 +115,8 @@ export function subscribeToMessages(
     const messages: ChatMessage[] = snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<ChatMessage, "id">),
+      // 本文は相手が書く値。文字列でなければ空にする（<Text> に物を渡すとチャット画面ごと落ちる）
+      text: typeof d.data().text === "string" ? d.data().text : "",
       createdAt: toMs(d.data().createdAt),
     }));
     callback(messages);

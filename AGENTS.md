@@ -31,6 +31,8 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 
 ## 작업 절차
 - 커밋 전 `npx tsc --noEmit` 통과 필수
+- 🔴 **새 네이티브 모듈(expo-image-picker·expo-notifications·위젯 등)은 맨 위에서 import 금지** — master 는 OTA 로 옛 스토어 앱(1.0.0)에도 가는데, 그 앱엔 부품이 없어 켜자마자 멈춘다.
+  `requireOptionalNativeModule` 로 확인 → 없으면 입구를 숨기고, 있을 때만 함수 안에서 `require`. 본보기 `src/services/timetableOcrService.ts` ([OTA-2026-11 §0](docs/OTA-2026-11.md))
 - UI 변경 시 미리보기(launch.json의 `expo-web`, 포트 8090)로 확인
 - 기능 단위로 커밋
 - 🔴 **브랜치 규칙 (2026-10-20 변경)**: `master` 최신화 → **작업 브랜치** → **PR** → 머지 → 브랜치 삭제
@@ -57,15 +59,22 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 → 4. 그 세션의 **입력 문서**만 읽기
 
 ### 지금 상황
-- **🔴 데드라인: 1.1 OTA 배포 = 2026-12-15 / 기능 동결 = 12-08** (ROADMAP-1.1 §7에 역산 일정)
+- **2026-12-01 전체 점검** — 보안 구멍 7건(#165: 규칙·저장소 규칙·서버 함수·앱) · 버그 11건(#166) · 시간표 자동 편성 v2 + 시간표 점수(#167, S9). 준희 할 일·순서는 [MY-TASKS 맨 위 블록](docs/MY-TASKS.md), 보안 상세는 [SECURITY-1.1 §9](docs/SECURITY-1.1.md). 입구 이름이 「メーカー」 → **「自動で組む」** 로 바뀌었다(화면 파일은 그대로 `app/timetable-wizard.tsx`). 가입자 숫자는 `node scripts/user-stats.mjs`(합계만)
+- **2026-11-20 I-8(온라인·집중강의 = 「その他」 칸) 구현** — `ClassSession`·`Course` 의 `day/period` 가 **nullable** 이 됐다. 새 코드는 `placedSessions()`/`isPlaced()` 로 표에 놓이는 수업만 다룰 것. 규칙 변경 없음, OTA 트랙 — [DECISIONS 2026-11-20](docs/DECISIONS.md)
+- 🎉🎉 **2026-11-20 iOS·Android 1.1.0 스토어 공개**(11/19 제출 → iOS 빌드 11 / Android 버전 코드 4). [RELEASE-PLAN §4-2](docs/RELEASE-PLAN-2026-12.md) 진행: ① `STORE_LATEST` 1.1.0 + 1.0.0 마지막 OTA → ② `app.json` 1.1.0(이후 OTA 는 1.1.0 사용자에게). ✅ ①·② 끝 — 1.0.0 마지막 OTA 11/20 23:50 JST · #147 머지 · **1.1.0 사용자 첫 OTA 11/21 14:25 JST**(EAS 매니페스트로 확인). 🔴 **이제 `npm run ota` 는 1.1.0 사용자에게만 간다** — 1.0.0 앱은 더 이상 OTA 를 안 받는다
+- **🔴 데드라인(2026-11-17 앞당김): 스토어 업데이트 1번 = 「1.1.0」. 11/21 네이티브 동결 → 11/24 iOS 심사 제출 → 11/30 승인 목표**(안드로이드는 Play 1.0.0 정식 공개 직후). 못 지키면 12/12 제출·12/19 승인이 예비, 진짜 기한은 준희 12월 말 캐나다 출국 전. 계획표 [docs/RELEASE-PLAN-2026-12.md §3-0](docs/RELEASE-PLAN-2026-12.md) · 준희 날짜별 체크리스트 [docs/MY-TASKS.md](docs/MY-TASKS.md) (ROADMAP-1.1 §7 의 「12/15 OTA · 1월 말 1.2」는 대체됨). JS 만 바뀌는 것은 그 사이에도 OTA 로 계속 낸다
 - **iOS**: 10/31 리젝(1.2 익명 UGC) → 11/02 빌드 5 재제출 → **🎉 11/06 승인·App Store 배포 완료**(`apps.apple.com/jp/app/id6825671804`) → **🚀 11/06 첫 OTA(1.0.1) 배포 완료**(S4 게시판 홈·초대 링크·댓글 수·스크랩 포함). 직후 운영은 [OTA-2026-11 §5](docs/OTA-2026-11.md) /
-  **Android**: 비공개 테스트 `alpha` **테스터 12명 참여 7일째**(11/02 Play 판정) → 11/09경 14일 충족 → 프로덕션 액세스 신청
-- 규칙 배포 현황: **2026-11-06 배포**(11/02분 + 댓글 `lastCommentId` 加算 허용 + `users/{uid}/scraps`). #50(친구·좋아요 보안 + 초대 토큰 + 댓글 게이트 단계2)은 OTA가 퍼진 뒤 — [MY-TASKS 🔁](docs/MY-TASKS.md)
+  **Android**: 11/11 프로덕션 액세스 승인 → 11/14 프로덕션 「3 (1.0.0)」 제출 → **🎉 11/17 정식 공개 확인**(스토어 페이지 비로그인 공개) → #132 `PLAY_STORE_PUBLIC = true`(웹 재배포로 반영)
+- 규칙 배포 현황: **2026-11-06 배포**(11/02분 + 댓글 `lastCommentId` 加算 허용 + `users/{uid}/scraps`) · **11-09 배포**(#92 공개 프로필). **#50 은 11-10 에 「댓글 단계2」만 빼냈다**(→ #99) — 나머지(친구·초대 토큰·좋아요)는 **✅ 서버에 배포돼 있다**(11/21 Claude 가 임시 게스트 계정으로 「나와 나」 친구 관계 만들기 → 403 거부 = #50 규칙. 배포 날짜 기록은 없음) — [MY-TASKS 🔁](docs/MY-TASKS.md)
 - ✅ **S2(학교 분기)·S3(게시판 권한) 완료** — 11/08 기한이었던 「최대 리스크」는 해소됐다. S2 = #40(`3ad003a`), S3 = #39(`e541ea2`),
   규칙은 11/02 배포분에 포함. **S7·S8·S9·S10 의 선행이 전부 풀렸다**(ROADMAP-1.1 §5)
-- 🔴 **지금의 최대 리스크는 일정 그 자체다.** 12/08 기능 동결까지 한 달인데 S7~S10 이 통째로 남아 있다.
-  밀리면 뒤에서부터 1.2 로 내린다(S10 → S9 → S8 → S7 순, ROADMAP-1.1 §7)
+- 🔴 **지금의 최대 리스크는 심사 자체다**(사진의 AI 전송·알림 권한에 대한 질문 → 심사 노트로 선제 설명). ~~위젯~~ 11/17 실기기 확인·판단 완료(넣는다, #133~#136) · ~~안드로이드 1.0.0 심사~~ 11/17 공개.
+  S7~S10·「その他」 칸은 제출과 무관한 OTA 트랙(RELEASE-PLAN §2)이라 1.1.0 공개 뒤에 낸다. N6 R8 은 이번 빌드에서 뺐다
 - **보안 강화(출시 직후)**: [SECURITY-1.1](docs/SECURITY-1.1.md) 이 태희 지시서. §2-1·2-3·2-4·2-5 는 11/07 완료(PR #85·#86).
+  **§8(11/08, PR #92)** = 규칙 바깥 점검에서 나온 3건 — `usersPublic` **전 회원 명단 조회**가 열려 있던 것·
+  공개 미러 **필드 무검증**(성적 유출 경로·추적 픽셀 photoURL)·**웹 보안 헤더 전무**. #50·#91 과 순서 의존 없음.
+  🔴 반영은 **규칙 배포 + `npm run deploy:web` 둘 다** 필요(헤더는 웹 배포로만 나간다).
+  **§8-3 초대 링크 재발급 UI 완료**(11/09, PR #97 — 규칙 변경 없음, 실효는 #50 배포 후).
   남은 건 **§1-3·1-4 콘솔 설정**(사람 손) · **§2-2 쓰기 폭주 10초 제한** · **§3-1 App Check(1.2)**
 
 ### 1.1 문서 지도
@@ -81,11 +90,13 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 ### ✅ 「구조 문제 3개」는 다 풀렸다 (S2·S3, 2026-11-05까지)
 1. ~~`src/data/departments.ts` 메이지 하드코딩~~ → `DEPARTMENTS_BY_SCHOOL`(학교별) + `hasDepartmentData` 로 데이터 없는 학교는 UI 자체를 숨김
 2. ~~학교 게시판에 소속 검증 없음~~ → `firestore.rules` `belongsToSchool()`. **읽기는 개방, 쓰기만 학교 일치**(BOARD-ACCESS §3-3)
-3. ~~채팅이 학교 스코프~~ → `chats/` 최상위로 이전. 구 경로 `schools/{sd}/chats` 는 **구앱용으로 아직 열려 있다**
-   → 🔴 남은 일: `migrate-chats-to-global.mjs` 가 「옮긴 방 0」 연속이면 구 경로 쓰기를 닫는다(SECURITY-1.1 §1-2)
+3. ~~채팅이 학교 스코프~~ → `chats/` 최상위로 이전. 구 경로 `schools/{sd}/chats` 는 **#91 로 닫았다**(12/01 조건 충족 — 마지막 쓰기 10/31·「옮긴 방 0」. 규칙 블록 삭제, 문서는 남김)
+   → 🔴 구 경로에 chats 규칙을 되살리지 말 것(타교 유저에게 보낸 쪽지가 영영 안 간다). 실효는 `npm run deploy:rules` 뒤(SECURITY-1.1 §1-2)
 
 ### 🔴 그래서 지금 태희 쪽에 남은 것 (이 순서)
-1. **#50 머지 → 규칙 배포** — OTA(11/06 1.0.1)가 퍼진 뒤. 친구 수락 없는 관계 차단 + 초대 토큰 경로 + 댓글 수 단계2 + 좋아요 1인1회
+1. **#50 머지 → 규칙 배포(준희 `npm run deploy:rules`)** — 친구 수락 없는 관계 차단 + 초대 토큰 경로 + 좋아요 1인1회 + 하한 0 + tag 상한.
+   빌드5(`6ba8c4b`) 내장 코드와 전부 호환 확인(11-10). **댓글 단계2 는 #99 로 분리** — 🔴 그건 **1.2 스토어 빌드 이후**
+   (빌드5가 `lastCommentId` 를 안 보낸다. OTA 로는 못 푼다 — 새로 설치한 사람의 첫 실행은 내장 코드. OTA-2026-11 §0)
 2. **카운터 재계산**(#84 `recount-counters.mjs`) 실행 → 어긋남 0 확인 → 그 뒤에 `likeCount >= 0` 하한을 규칙에 추가(SECURITY-1.1 §7)
 3. **백업 1회 실행**(#86 `backup-firestore.mjs`) — 키가 있는 준희 PC에서. 절차 [docs/BACKUP.md](docs/BACKUP.md)
 4. **I-8 타입**(집중강의·메디아 `day/period` nullable, S9) · **S10 上智·他校 데이터**
@@ -110,7 +121,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 - 졸업 마술사 메이지 10학부 완료. 理工·情コミ만 배당표 미연동(便覧이 학내 포털 비공개)
 - 📘 **데이터 작업(便覧·졸업요건·배당표·시라버스 크롤·연간 갱신)은 [docs/DATA-MANUAL.md](docs/DATA-MANUAL.md) 절차대로만.**
   현황 [docs/data/MASTERS-INDEX.md](docs/data/MASTERS-INDEX.md) · 분담 [docs/COLLAB-DATA-TAEHUI.md](docs/COLLAB-DATA-TAEHUI.md) · 도구 `scripts/binran/`
-- **네이티브 푸시 알림은 구현돼 있지 않음**(`expo-notifications` 미설치). 앱 내 빨간 점 배지만 있음
+- ~~네이티브 푸시 알림은 구현돼 있지 않음~~ → **11/14 구현(1.1.0 빌드에 들어감)** — [docs/PUSH-NOTIFICATIONS.md](docs/PUSH-NOTIFICATIONS.md)
 - 학점 기록은 단말 로컬(AsyncStorage) 전용 — 설계상 의도(CREDIT-TRACKING §6-2, 서버에 평문 저장 금지).
   기기 변경 시 소실 경고는 이미 화면에 표시됨. JSON 백업 내보내기/가져오기 추가됨
 

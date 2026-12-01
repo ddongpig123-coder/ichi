@@ -10,7 +10,7 @@ import {
   Keyboard,
   Platform,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAuth } from "../../../src/contexts/AuthContext";
 import { useTheme } from "../../../src/contexts/ThemeContext";
@@ -26,6 +26,11 @@ import { friendlyErrorBody } from "../../../src/utils/writeError";
 import type { Theme } from "../../../src/theme/themes";
 import type { ChatMessage } from "../../../src/types/chat";
 import type { TranslationKey } from "../../../src/i18n/translations";
+import { offerPushAfter } from "../../../src/components/push/offerPush";
+import { setActivePushUrl } from "../../../src/services/pushService";
+import { Ionicons } from "@expo/vector-icons";
+import AttachedImages from "../../../src/components/attach/AttachedImages";
+import { canAttachImages, pickAttachImages, uploadAttachImages, MAX_ATTACH } from "../../../src/services/imageAttachService";
 
 function timeStr(ms: number): string {
   const d = new Date(ms);
@@ -62,7 +67,15 @@ export default function ChatRoomScreen() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [modTarget, setModTarget] = useState<{ path: string; authorUid: string } | null>(null);
+  const router = useRouter();
   const listRef = useRef<FlatList>(null);
+  // この部屋を開いている間は、同じ部屋のプッシュ通知をアプリ内で出さない（RELEASE-PLAN N2）
+  useFocusEffect(
+    React.useCallback(() => {
+      setActivePushUrl(`/(tabs)/messages/${chatId}`);
+      return () => setActivePushUrl(null);
+    }, [chatId])
+  );
   // KeyboardAvoidingView は自分の位置を「親基準」でしか知らないので、画面上端からの距離
   // (=ヘッダー高。ステータスバー/ノッチ分の上 safe area を含む)を offset で渡す必要がある。
   // 以前は 90 固定で、ヘッダー高が違う機種で入力欄がキーボードに隠れていた。
@@ -99,12 +112,46 @@ export default function ChatRoomScreen() {
     setText("");
     try {
       await sendMessage(chatId, user.uid, trimmed);
+      // 初めてのメッセージのあとに 1 回だけ「返事が来たら通知しましょうか？」（RELEASE-PLAN N2）
+      offerPushAfter("message", user.uid, language, t);
     } catch (e) {
       // 失敗したら本文を入力欄に戻す（打ち直しさせない）。送信中に続きを打っていたらその前に戻す。
       setText((cur) => (cur.trim() ? `${trimmed}\n${cur}` : trimmed));
       notify(t("messages.sendFailed"), friendlyErrorBody(e, t));
     } finally {
       // 以前は失敗時に sending が true のまま残り、送信ボタンが二度と押せなかった
+      setSending(false);
+    }
+  }
+
+  // 写真を送る（選んだらすぐ送信。LINE と同じ）。登録アカウントだけ（storage.rules と同じ条件）
+  async function handleSendPhoto() {
+    if (!user || sending) return;
+    if (user.isAnonymous) {
+      notify(t("attach.guestTitle"), t("attach.guestBody"));
+      router.push("/account");
+      return;
+    }
+    let picked;
+    try {
+      const outcome = await pickAttachImages(MAX_ATTACH);
+      picked = outcome.images;
+      // 位置情報を消せない写真は送らない（縮小部品の無い 1.1.0 だけで起きる — imageAttachService）
+      if (outcome.rejected > 0) {
+        notify(t("attach.rejectedTitle"), t("attach.rejectedBody").replace("{n}", String(outcome.rejected)));
+      }
+    } catch {
+      notify(t("attach.pickFailed"));
+      return;
+    }
+    if (!picked.length) return;
+    setSending(true);
+    try {
+      const paths = await uploadAttachImages(user.uid, picked);
+      await sendMessage(chatId, user.uid, "", paths);
+    } catch (e) {
+      notify(t("attach.uploadFailed"), friendlyErrorBody(e, t));
+    } finally {
       setSending(false);
     }
   }
@@ -153,7 +200,8 @@ export default function ChatRoomScreen() {
           </TouchableOpacity>
         )}
         <View style={[styles.bubble, isMine && styles.bubbleMine]}>
-          <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>{item.text}</Text>
+          {item.images && item.images.length > 0 && <AttachedImages compact paths={item.images} ownerUid={item.senderUid} />}
+          {!!item.text && <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>{item.text}</Text>}
           <Text style={[styles.timeText, isMine && styles.timeTextMine]}>{timeStr(item.createdAt)}</Text>
         </View>
       </View>
@@ -180,6 +228,17 @@ export default function ChatRoomScreen() {
         }
       />
       <View style={styles.inputBar}>
+        {canAttachImages && (
+          <TouchableOpacity
+            style={[styles.photoBtn, sending && styles.disabled]}
+            onPress={handleSendPhoto}
+            disabled={sending}
+            accessibilityRole="button"
+            accessibilityLabel={t("attach.add")}
+          >
+            <Ionicons name="image-outline" size={22} color={theme.textSecondary} />
+          </TouchableOpacity>
+        )}
         <TextInput
           style={styles.input}
           placeholder={t("messages.inputPlaceholder")}
@@ -294,6 +353,7 @@ function makeStyles(theme: Theme) {
       justifyContent: "center",
       alignItems: "center",
     },
+    photoBtn: { width: 36, height: 42, justifyContent: "center", alignItems: "center" },
     disabled: { opacity: 0.4 },
     sendIcon: { color: "#fff", fontSize: 16 },
   });

@@ -14,6 +14,9 @@ interface AuthContextValue {
   // users プロフィール読み込み完了フラグ。false の間は schoolDomain の判断を保留すること
   // （例: 掲示板は schoolReady まで待ってから、null なら「学校を選択」導線を出す）。
   schoolReady: boolean;
+  // プロフィールの読み込みに失敗した（オフライン起動など）。このとき schoolDomain は null だが
+  // 「学校を選んでいない」とは限らない → 「学校を選んでください」系の案内は出さないこと
+  schoolLoadFailed: boolean;
   // オンボーディング等で学校を保存した後に呼ぶ（reload せずに schoolDomain を反映するため）。
   refreshSchoolDomain: () => Promise<void>;
 }
@@ -23,6 +26,7 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   schoolDomain: null,
   schoolReady: false,
+  schoolLoadFailed: false,
   refreshSchoolDomain: async () => {},
 });
 
@@ -31,14 +35,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [schoolDomain, setSchoolDomain] = useState<string | null>(null);
   const [schoolReady, setSchoolReady] = useState(false);
+  const [schoolLoadFailed, setSchoolLoadFailed] = useState(false);
 
   const loadSchoolDomain = useCallback(async (uid: string) => {
     try {
       const p = await getUserProfile(uid);
       setSchoolDomain(p?.schoolDomain ?? null);
+      setSchoolLoadFailed(false);
     } catch (e) {
       console.warn("load schoolDomain failed:", e);
       setSchoolDomain(null);
+      setSchoolLoadFailed(true);
     } finally {
       setSchoolReady(true);
     }
@@ -75,7 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadSchoolDomain]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, schoolDomain, schoolReady, refreshSchoolDomain }}>
+    <AuthContext.Provider value={{ user, loading, schoolDomain, schoolReady, schoolLoadFailed, refreshSchoolDomain }}>
       {children}
     </AuthContext.Provider>
   );

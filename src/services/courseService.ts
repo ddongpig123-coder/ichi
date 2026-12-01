@@ -1,5 +1,6 @@
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, query, setDoc, where,
+  addDoc, average, collection, count, deleteDoc, doc, getAggregateFromServer, getDoc, getDocs, limit, query, setDoc, where,
+  type QueryConstraint,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import type { Course, CourseReview, ReviewTag, Semester } from "../types/course";
@@ -12,10 +13,12 @@ import { makeBigrams, queryGram, matchesQuery, normalizeForSearch } from "../uti
 // Firestore パス: schools/{schoolDomain}/departments/{deptId}/courses/{courseId}
 // firestore.rules: read は isSignedIn() のみ。update/delete は禁止（クロール投入は Admin SDK）。
 //
-// 検索方式: nameGrams(講義名2-gram) の array-contains で候補を引き、クライアントで
-// 「講義名/教員名にキーワードを含むか」+ 年度・学期で最終フィルタする（中間一致対応）。
-// ※ 純粋な教員名だけの検索は候補(講義名gram)に乗らないため実データでは弱い。
-//   教員名検索を強化するなら適載時に teacherGrams を足す（今は講義名中心のUX）。
+// 検索方式: nameGrams(講義名2-gram) と teacherGrams(教員名2-gram) の array-contains で
+// 候補を**並行して**引き、クライアントで「講義名/教員名にキーワードを含むか」で最終フィルタする（中間一致対応）。
+// 年度・学期はサーバー側で絞る。
+// ⚠️ 以前は nameGrams だけで候補を引いていたため、教員名だけの検索（例: ゼミの先生の名前）が
+//    0件になっていた（2026-11-28 ユーザー指摘。検索欄は「授業名・教員名」なのに）。
+//    teacherGrams は scripts/add-teacher-grams.mjs で既存の講義に補う。
 // ============================================================
 
 // 20学部・20,022件を Firestore に適載済み（2026-07-22）。実データ検索を使う。
@@ -36,6 +39,11 @@ export interface CourseSearchParams {
   keyword: string;
   year: number;
   semester: Semester;
+  // 曜日・時限でも絞るとき（画面のチップ）。**上限で切る前**に絞るためにここで受け取る:
+  // 以前は 50 件に切ってから画面側で絞っていたので、該当が多い語（理工「英語」= 235 件）では
+  // 月2限の授業があっても、たまたま先頭 50 件に入らなければ「見つかりません」になっていた
+  day?: Day | null;
+  period?: Period | null;
 }
 
 function coursesRef(schoolDomain: string, deptId: string) {
@@ -66,24 +74,76 @@ export async function searchCourses(params: CourseSearchParams): Promise<Course[
   // 結果から消えていた（2026春「英語」: 理工 235件中169件しか出ない = 28%欠落。
   // 商24件・政経5件も同様に欠落）。array-contains + 等価2件は既存インデックスで通る
   // （複合インデックスの追加デプロイ不要 — 実データで確認済み）。
-  const q = query(
+  const byField = (field: "nameGrams" | "teacherGrams") => getDocs(query(
     coursesRef(params.schoolDomain, params.deptId),
     where("year", "==", params.year),
     where("semester", "==", params.semester),
-    where("nameGrams", "array-contains", gram),
+    where(field, "array-contains", gram),
     limit(CANDIDATE_LIMIT)
-  );
-  const snap = await getDocs(q);
+  ));
+  // 教員名側の失敗（索引の準備中など）で講義名検索まで落とさない
+  const [byName, byTeacher] = await Promise.all([
+    byField("nameGrams"),
+    byField("teacherGrams").catch(() => null),
+  ]);
   const normKeyword = normalizeForSearch(keyword);
 
-  return snap.docs
-    .map((d) => ({ ...(d.data() as Course), id: d.id }))
+  const seen = new Set<string>();
+  const candidates: Course[] = [];
+  for (const d of [...byName.docs, ...(byTeacher?.docs ?? [])]) {
+    if (seen.has(d.id)) continue;
+    seen.add(d.id);
+    candidates.push({ ...(d.data() as Course), id: d.id });
+  }
+
+  const day = params.day ?? null;
+  const period = params.period ?? null;
+  return candidates
     .filter(
       (c) =>
         matchesQuery(c.name, keyword) ||
         normalizeForSearch(c.teacher).includes(normKeyword)
     )
+    .filter((c) => (day === null || c.day === day) && (period === null || c.period === period))
     .slice(0, COURSE_SEARCH_LIMIT);
+}
+
+// ── 曜日・時限で探す（S7 / I-2, 2026-11-28） ─────────────────────
+// キーワードなしでも「月曜2限の授業」のように探せる。年度・学期・曜日・時限はすべて等価条件なので
+// 既存の単一フィールド索引の組み合わせで通る（nameGrams と同じ。複合索引の追加は不要）。
+export const SLOT_SEARCH_LIMIT = 150;
+
+export interface CourseSlotParams {
+  schoolDomain: string;
+  deptId: string;
+  year: number;
+  semester: Semester;
+  day: Day | null;
+  period: Period | null;
+}
+
+export async function searchCoursesBySlot(params: CourseSlotParams): Promise<Course[]> {
+  if (params.day === null && params.period === null) return [];
+  const conds: QueryConstraint[] = [
+    where("year", "==", params.year),
+    where("semester", "==", params.semester),
+  ];
+  if (params.day !== null) conds.push(where("day", "==", params.day));
+  if (params.period !== null) conds.push(where("period", "==", params.period));
+  const snap = await getDocs(query(coursesRef(params.schoolDomain, params.deptId), ...conds, limit(SLOT_SEARCH_LIMIT)));
+  const DAY_ORDER = ["月", "火", "水", "木", "金", "土"];
+  return snap.docs
+    .map((d) => ({ ...(d.data() as Course), id: d.id }))
+    .sort((a, b) =>
+      (DAY_ORDER.indexOf(a.day ?? "") - DAY_ORDER.indexOf(b.day ?? "")) ||
+      ((a.period ?? 0) - (b.period ?? 0)) ||
+      a.name.localeCompare(b.name, "ja")
+    );
+}
+
+// 検索結果を曜日・時限で絞る（キーワード検索のあと、クライアント側で）
+export function filterBySlot(courses: Course[], day: Day | null, period: Period | null): Course[] {
+  return courses.filter((c) => (day === null || c.day === day) && (period === null || c.period === period));
 }
 
 // ── クラウドソーシング（ユーザー登録講義 + 実在確認） ────────────
@@ -120,6 +180,7 @@ export async function contributeCourse(
     addedBy: params.uid,
     verified: false,
     nameGrams: makeBigrams(data.name),
+    teacherGrams: makeBigrams(data.teacher),
     createdAt: Date.now(),
   });
   return ref.id;
@@ -190,6 +251,7 @@ export async function setCourseReview(loc: CourseLoc, uid: string, input: Review
   const ref = reviewDoc(loc, uid);
   const existing = await getDoc(ref);
   const now = Date.now();
+  invalidateReviewStats(loc);
   await setDoc(ref, {
     rating: input.rating,
     tags: input.tags,
@@ -204,6 +266,7 @@ export async function setCourseReview(loc: CourseLoc, uid: string, input: Review
 
 // 自分のレビューを削除（ルール: isOwner(reviewerUid) のみ許可）
 export async function deleteCourseReview(loc: CourseLoc, uid: string): Promise<void> {
+  invalidateReviewStats(loc);
   await deleteDoc(reviewDoc(loc, uid));
 }
 
@@ -220,6 +283,28 @@ export interface ReviewAggregate {
 }
 
 // 集計はクライアントで（レビュー件数は多くないため全件取得→平均・タグ集計）。
+// 一覧用の星（平均と件数）だけを集計クエリで取る（S7 / I-5）。レビュー本文は読まない。
+// 料金は講義1件ごとに読み取り1回ぶん（レビュー1000件まで）。同じ講義はアプリを開いている間キャッシュする
+export interface ReviewStats { average: number | null; count: number }
+const reviewStatsCache = new Map<string, { at: number; stats: ReviewStats }>();
+const REVIEW_STATS_TTL = 10 * 60 * 1000;
+
+export async function fetchReviewStats(loc: CourseLoc): Promise<ReviewStats> {
+  const key = `${loc.schoolDomain}/${loc.deptId}/${loc.courseId}`;
+  const hit = reviewStatsCache.get(key);
+  if (hit && Date.now() - hit.at < REVIEW_STATS_TTL) return hit.stats;
+  const snap = await getAggregateFromServer(reviewsRef(loc), { n: count(), avg: average("rating") });
+  const n = snap.data().n;
+  const stats: ReviewStats = { count: n, average: n > 0 ? snap.data().avg ?? null : null };
+  reviewStatsCache.set(key, { at: Date.now(), stats });
+  return stats;
+}
+
+// レビューを書いた・消したら一覧の星も更新されるように
+export function invalidateReviewStats(loc: CourseLoc): void {
+  reviewStatsCache.delete(`${loc.schoolDomain}/${loc.deptId}/${loc.courseId}`);
+}
+
 export function aggregateReviews(reviews: CourseReviewWithUid[], myUid: string): ReviewAggregate {
   const count = reviews.length;
   const average = count ? reviews.reduce((s, r) => s + r.rating, 0) / count : 0;

@@ -10,6 +10,24 @@
 
 ---
 
+## 0. ✅ 실제 붙여넣기용 — 각 300자 이내 (2026-11-09, 준희 신청 중 「300자 제한」 확인)
+
+> 콘솔 문항 칸이 **300자 제한**이라 아래 §1~§6 원문은 그대로 안 들어간다. 이 표를 쓴다. 원문은 근거·참고용으로 남긴다.
+> 「No crashes」 문장은 **Android vitals 0건일 때만**. 숫자가 있으면 고쳐서 넣는다.
+
+| 문항 | 글자 수 | 붙여넣을 문장 |
+|---|---|---|
+| 테스터 모집 방법 | 293 | Recruited personally from my university community (Meiji University classmates and friends, mostly international students) via LINE and KakaoTalk groups. Each tester joined with a Google account via the opt-in link and installed the app on their own Android phone. 12+ testers stayed opted in. |
+| 테스터 사용 방식 | 282 | Testers used it like real students: chose their university and faculty, built weekly timetables, searched about 20,000 courses, checked the graduation-credit calculator, posted and commented on anonymous boards, wrote course reviews and sent messages. Feedback came via group chats. |
+| 받은 피드백 | 270 | 1) Screen bottoms cut off on some phones. 2) Decorative emoji looked unpolished. 3) Keyboard covered the message input. 4) Some actions failed silently. 5) Other universities saw Meiji's faculty list. 6) Empty screens lacked guidance. 7) Requests for a timetable widget. |
+| 피드백 반영 | 273 | All fixed in test updates (Oct 29 - Nov 9): safe-area layout fixed, emoji replaced with a vector icon set, keyboard-aware message input, error + retry instead of silent failures, per-university faculty lists, empty-state hints. Widget is planned for the next store release. |
+| (모더레이션 문항이 따로 있으면) | 252 | The anonymous boards have full moderation: banned-word filter, report / hide / block on every post, comment and message, zero-tolerance Terms with a 24-hour response, in-app operator contact, a published account-deletion page and an 18+ content rating. |
+| 프로덕션 준비 이유 | 272 | 12+ testers used it on real devices for the full test; every reported issue was fixed and confirmed in later updates. No crashes were reported. UGC has full moderation and published Terms/Privacy. The same app is already live on the Apple App Store (approved Nov 6, 2026). |
+| 대상 사용자 | 261 | University students in Japan aged 18+. The first supported university is Meiji University (Tokyo); other universities' course data and boards are being added one by one. A secondary audience is international students (Korean UI is available alongside Japanese). |
+| 차별점 | 282 | Most apps offer only one of: a timetable, an anonymous campus board, or course reviews. 大学の森 combines all of them with a timetable shared with friends and a graduation-credit calculator built from each faculty's official handbook, plus a nationwide board for international students. |
+
+---
+
 ## 1. 비공개 테스트 운영 (About your closed test)
 
 **Q. How did you recruit testers? / 테스터를 어떻게 모집했나요?**
@@ -119,7 +137,48 @@ students. Everything is in Japanese, with Korean available, and moderation is bu
 ## 제출 체크리스트 (11/09 이후, 준희)
 - [ ] **판매자 상태 선언** — 2026년 11월부터 Play Console 계정 요구사항(2026-10-29 정책 공지). 설정 → 개발자 계정 → 계정 세부정보 또는
       대시보드 작업에 떠 있으면 먼저 완료. 무료·판매 없음이라 보통 「판매자 아님(개인)」이지만 화면의 정의대로 선택
-- [ ] Play Console 프로덕션 페이지에 「14일 충족」 표시 확인 (12명 유지가 하루라도 끊기면 날짜가 밀린다)
-- [ ] Android vitals에서 크래시·ANR 확인 → §4 문장 조정
-- [ ] 위 §1~§6을 해당 문항에 붙여넣기 → 제출
-- [ ] 결과(보통 7일 이내)는 Play Console 받은편지함·Gmail. 거절이면 사유 화면을 Claude에게
+- [x] Play Console 프로덕션 페이지에 「14일 충족」 표시 확인
+- [x] 위 §0(300자판)을 해당 문항에 붙여넣기 → **✅ 2026-11-09 22:26 JST 제출, 「검토 중」**
+- [x] 결과 → **✅ 2026-11-11 07:16 JST 승인 메일** (「Google Play の本番環境へのアクセスが承認されました」)
+- [ ] 결과 나올 때까지 **테스터 12명 유지**(심사 중 재확인될 수 있음)
+
+## 승인 후 (프로덕션 출시) — 🔴 2026-11-13 변경: **새 AAB를 빌드해서 올린다** (승격 아님)
+
+~~비공개 테스트의 현재 릴리스를 그대로 승격, 새 빌드 불필요~~ → **폐기.** 그 AAB(버전 코드 2)는 커밋 `159a5b3`(10/25) 코드다.
+OTA는 「받아 두고 **다음 실행**부터 적용」이라 **새로 설치한 사람의 첫 실행은 10/25 코드로 돈다**(OTA-2026-11 §0):
+옛 화면(이모지·옛 게시판 탭), 쪽지는 옛 경로(상대에게 안 보임), 11/13 배포 규칙(#50)에서 친구 수락이 실패한다.
+첫인상이 깨지므로 **master로 새로 빌드**한다. 런타임은 그대로 1.0.0이라 OTA는 계속 닿는다.
+
+1. **[Claude] 이번 빌드에 넣을 네이티브 설정** — `app.json` `android.blockedPermissions: ["com.google.android.gms.permission.AD_ID"]`
+   (앱 콘텐츠에 「광고 ID 미사용」으로 신고했는데 라이브러리가 권한을 끼워 넣는 것을 막는다. `expo prebuild` 로
+   매니페스트에 `tools:node="remove"` 가 들어가는 것 확인). R8 최적화는 기한 2027-02 라 이번엔 안 켠다
+2. **[준희 맥] 빌드** (15~30분, 버전 코드는 EAS 가 자동으로 올림 → 3):
+   ```
+   cd ~/ichi && git checkout master && git pull
+   eas build --platform android --profile production
+   ```
+   키스토어 질문이 나오면 기존 것 사용(기본값). 끝나면 나오는 링크에서 `.aab` 다운로드
+3. **[준희 Play Console] 대시보드 → 「버전 생성 및 게시」**
+   1. 국가 및 지역 선택 → **일본**(비공개 테스트와 같게 하려면 + 한국)
+   2. 새 버전 만들기 → `.aab` 업로드 → 출시 노트(아래) → 다음
+   3. 버전 미리보기 및 확인 → 경고가 있으면 Claude에게 화면 공유 → **검토를 위해 Google에 버전 전송**
+   4. Google 검토(보통 1~3일, 길면 7일) → 승인되면 게시(관리형 게시를 켜 두지 않았다면 자동)
+4. **[Claude] 출시 후**: `src/services/friendInvite.ts` `PLAY_STORE_PUBLIC = true` → 준희 `npm run deploy:web`
+   ⚠️ 11/14 에 공개 전인데 true 로 배포했다가 되돌렸다(Play Console 의 트랙에 「프로덕션」이 있는지로 확인할 것)
+   ⚠️ 11/14 확인: 3번의 「새 버전 만들기」(AAB 업로드)가 안 돼 있었다(진행 1/5, 국가 선택만 완료). 「검토를 위해 전송」만 누르면 국가 설정만 심사에 간다
+   ✅ 11/14 다시 진행 → **프로덕션 「3 (1.0.0)」 전체 출시를 검토로 전송**. 이미 올린 AAB 는 「버전 코드가 이미 사용됨」 → **「라이브러리에서 추가」**로 고른다
+   (초대 링크 웹 페이지의 「Android版は近日公開予定」 → Google Play 버튼). `docs/MY-TASKS.md` 📍에 날짜 기록
+
+출시 노트 (각 500자 이내):
+```
+<ja-JP>
+大学の森 Android版を公開しました。時間割・卒業単位の管理、大学ごとの掲示板、友達との時間割共有が使えます。
+</ja-JP>
+<ko-KR>
+大学の森 Android 버전을 공개했습니다. 시간표·졸업 학점 관리, 대학별 게시판, 친구와 시간표 공유를 이용할 수 있어요.
+</ko-KR>
+<en-US>
+大学の森 is now available on Android: timetable and graduation credit tracking, university boards, and timetable sharing with friends.
+</en-US>
+```
+- 비공개 테스트 트랙은 그대로 둬도 된다. 테스터도 더 높은 버전 코드(프로덕션 3)를 받는다

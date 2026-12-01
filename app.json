@@ -2,7 +2,7 @@
   "expo": {
     "name": "大学の森",
     "slug": "uni-community",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -13,8 +13,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "jp.timetable.app",
+      "associatedDomains": ["applinks:ichi-6b8f7.web.app"],
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "ja"
       }
     },
     "android": {
@@ -25,14 +27,71 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "jp.timetable.app"
+      "package": "jp.timetable.app",
+      "blockedPermissions": ["com.google.android.gms.permission.AD_ID", "android.permission.CAMERA"],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "ichi-6b8f7.web.app", "pathPrefix": "/add-friend" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "locales": {
+      "ja": "./locales/ja.json",
+      "ko": "./locales/ko.json"
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "時間割のスクリーンショットから授業を読み取るときや、掲示板・メッセージに写真を添付するときに、写真へのアクセスを使います。",
+          "cameraPermission": "写真を撮って時間割を読み込む場合に、カメラを使います。",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-logo.png",
+          "imageWidth": 140,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F7FA",
+          "dark": {
+            "image": "./assets/splash-logo.png",
+            "backgroundColor": "#131417"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#2F6AD9"
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "TodayTimetable",
+              "displayName": "今日の時間割",
+              "description": "今日の授業・今週の時間割・よく使う友達の時間割をホーム画面で確認できます。",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge", "accessoryRectangular"]
+              }
+            }
+          ]
+        }
+      ],
+      "./plugins/withPortraitFeatureOptional"
     ],
     "extra": {
       "router": {},

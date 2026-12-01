@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   Modal,
   Pressable,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../src/contexts/AuthContext";
 import { useTheme } from "../src/contexts/ThemeContext";
@@ -31,13 +31,21 @@ import {
   fetchConfirmState,
   CROWD_CONFIRM_THRESHOLD,
   type ConfirmState,
+  searchCoursesBySlot,
+  SLOT_SEARCH_LIMIT,
+  fetchReviewStats,
+  type ReviewStats,
 } from "../src/services/courseService";
+import { useFriends } from "../src/contexts/FriendsContext";
+import { useFriendSessions, friendsTakingCourse } from "../src/hooks/useFriendSessions";
+import { dayLabel } from "../src/i18n/translations";
+import { Ionicons } from "@expo/vector-icons";
 import { getTimetable, saveTimetableSessions } from "../src/services/timetableService";
 import { getUserProfile } from "../src/services/userService";
 import type { Course, Semester } from "../src/types/course";
 import { lectureCodeOf } from "../src/utils/courseCode";
 import { getCurrentAcademicYear } from "../src/data/semesterTimetables";
-import { DAYS, PERIODS, type ClassSession, type Day, type Period } from "../src/types/timetable";
+import { DAYS, PERIODS, isPlaced, type ClassSession, type Day, type Period } from "../src/types/timetable";
 import type { Theme } from "../src/theme/themes";
 import ScreenHeader from "../src/components/common/ScreenHeader";
 import SchoolPrompt from "../src/components/common/SchoolPrompt";
@@ -70,7 +78,8 @@ function courseToSession(course: Course, palette: string[]): ClassSession {
     period: course.period,
     name: course.name,
     teacher: course.teacher,
-    room: course.campus ?? "",
+    room: "",
+    ...(course.campus ? { campus: course.campus } : {}),
     color: colorFor(course.name, palette),
   };
 }
@@ -100,7 +109,7 @@ export default function CourseSearchScreen() {
   const { t, language } = useI18n();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
-  const params = useLocalSearchParams<{ year?: string; semester?: string }>();
+  const params = useLocalSearchParams<{ year?: string; semester?: string; dept?: string }>();
   const year = Number(params.year) || getCurrentAcademicYear();
   const semester: Semester = params.semester === "秋" ? "秋" : "春";
   const semesterKey = `${year}-${semester}`;
@@ -112,19 +121,35 @@ export default function CourseSearchScreen() {
     () => matchDepartment(schoolDomain, myDeptRaw),
     [schoolDomain, myDeptRaw]
   );
-  // 本人の学部を先頭に、残りは元の並び（学部コード順）で表示する。
+  // 卒業要件から来たときは、その画面で選んでいる学部を最初に選んでおく（S8 / I-3。id か名前で照合）
+  const paramDept = useMemo(
+    () => (params.dept ? matchDepartment(schoolDomain, params.dept) : null),
+    [schoolDomain, params.dept]
+  );
+  // 本人の学部（卒業要件から来たときはその学部）を先頭に、残りは元の並び（学部コード順）で表示する。
+  // 先頭に来ないと、横スクロールの外にあって選ばれているのが見えない
   const orderedDepartments = useMemo(
-    () => orderDepartments(schoolDomain, myDept),
-    [schoolDomain, myDept]
+    () => orderDepartments(schoolDomain, paramDept ?? myDept),
+    [schoolDomain, myDept, paramDept]
   );
   // 講義データが無い学校では学部チップを出さない（明治の学部が他校の人に見えてしまうため）。
   const deptReady = hasDepartmentData(schoolDomain);
-  // 既定選択は本人の学部（ユーザーが未選択のときのみ）。
   useEffect(() => {
-    if (myDept) setDeptId((cur) => cur ?? myDept.id);
-  }, [myDept]);
+    if (paramDept) setDeptId(paramDept.id);
+  }, [paramDept]);
+  // 既定選択は本人の学部（ユーザーが未選択で、呼び出し元の指定も無いときのみ）。
+  useEffect(() => {
+    if (myDept && !paramDept) setDeptId((cur) => cur ?? myDept.id);
+  }, [myDept, paramDept]);
   const [keyword, setKeyword] = useState("");
   const [results, setResults] = useState<Course[]>([]);
+  // 曜日・時限で絞る / 探す（S7 / I-2）。もう一度押すと解除
+  const [slotDay, setSlotDay] = useState<Day | null>(null);
+  const [slotPeriod, setSlotPeriod] = useState<Period | null>(null);
+  // この授業を取っている友達（S7 / I-2）・星の平均（S7 / I-5）
+  const { allFriends } = useFriends();
+  const friendSessions = useFriendSessions(semesterKey);
+  const [stats, setStats] = useState<Record<string, ReviewStats>>({});
 
   // 共通外国語などは同じ講義名・教員・曜限で**クラス（分反）だけが違う**講義が並ぶ。
   // そのままだと検索結果が同じ行の重複に見えるので（COLLAB-DATA-TAEHUI §4-6）、
@@ -155,19 +180,28 @@ export default function CourseSearchScreen() {
   const [registering, setRegistering] = useState(false);
 
   // keyword state を使わず引数で検索できる版（登録直後の即時再検索に使う）
+  // 連続で押したとき、遅れて返ってきた古い検索で結果・案内を上書きしない
+  const searchSeq = useRef(0);
   async function runSearch(kw: string) {
     if (!deptId) {
       setNotice(t("courseSearch.selectDepartmentFirst"));
       return;
     }
-    if (!kw.trim()) return;
+    const bySlot = !kw.trim();
+    if (bySlot && slotDay === null && slotPeriod === null) return;
     Keyboard.dismiss();
     setNotice(null);
     setLoading(true);
     setSearched(true);
+    const seq = ++searchSeq.current;
     try {
-      const found = await searchCourses({ schoolDomain, deptId, keyword: kw, year, semester });
+      // 語があれば語で探して曜日・時限で絞る。語が無ければ曜日・時限そのもので探す
+      const found = bySlot
+        ? await searchCoursesBySlot({ schoolDomain, deptId, year, semester, day: slotDay, period: slotPeriod })
+        : await searchCourses({ schoolDomain, deptId, keyword: kw, year, semester, day: slotDay, period: slotPeriod });
+      if (seq !== searchSeq.current) return;
       setResults(found);
+      if (bySlot && found.length >= SLOT_SEARCH_LIMIT) setNotice(t("courseSearch.slotLimit"));
       // 未確認講義の確認状態をまとめてロード（公式=verified:true はスキップ）
       const unverified = found.filter((c) => !c.verified);
       if (unverified.length && user) {
@@ -184,11 +218,12 @@ export default function CourseSearchScreen() {
         });
       }
     } catch (e) {
+      if (seq !== searchSeq.current) return;
       console.warn("course search failed:", e);
       setResults([]);
       setNotice(t("common.error"));
     } finally {
-      setLoading(false);
+      if (seq === searchSeq.current) setLoading(false);
     }
   }
 
@@ -202,10 +237,68 @@ export default function CourseSearchScreen() {
     prevDeptRef.current = deptId;
     if (!deptId) return;
     setNotice((cur) => (cur === t("courseSearch.selectDepartmentFirst") ? null : cur));
-    if (keyword.trim()) runSearch(keyword);
+    // 星は学部ごとの講義に付く。前の学部の星を残すと、同じ id の別の講義に付いて見える
+    setStats({});
+    // 語が無くても曜日・時限で探している最中なら、その学部で探し直す
+    // （以前は語があるときしか探し直さず、前の学部の結果が残って、開くと「講義が見つかりません」になった）
+    if (keyword.trim() || slotDay !== null || slotPeriod !== null) runSearch(keyword);
+    else { searchSeq.current++; setResults([]); setSearched(false); setLoading(false); }
     // keyword は「選び直した時点の値」を使えばよい（入力のたびに検索しない）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deptId]);
+
+  // 曜日・時限を変えたら検索し直す（語も曜日も無くなったら結果を消す）
+  const prevSlotRef = useRef(`${slotDay}-${slotPeriod}`);
+  useEffect(() => {
+    const k = `${slotDay}-${slotPeriod}`;
+    if (prevSlotRef.current === k) return;
+    prevSlotRef.current = k;
+    if (!deptId) return;
+    if (keyword.trim() || slotDay !== null || slotPeriod !== null) runSearch(keyword);
+    else {
+      // 探している途中でチップを全部外したとき、遅れて返ってきた結果を出さない
+      // （以前は番号を進めていなかったので、語もチップも無いのに結果だけが現れた）
+      searchSeq.current++;
+      setLoading(false);
+      setResults([]); setSearched(false); setNotice(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotDay, slotPeriod]);
+
+  // 講義の詳細で評価を書いて戻ってきたら、星を読み直す（以前は戻っても古い ★ のままだった）。
+  // 読み直しは fetchReviewStats のキャッシュ（10 分）を通るので、評価を書いた講義だけが実際に読まれる
+  const [statsEpoch, setStatsEpoch] = useState(0);
+  const statsFirstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (statsFirstFocus.current) { statsFirstFocus.current = false; return; }
+      setStats({});
+      setStatsEpoch((n) => n + 1);
+    }, [])
+  );
+
+  // 結果の星（平均・件数）を少しずつ読む。1講義=読み取り1回。結果が変わったら古い読み込みは捨てる
+  useEffect(() => {
+    if (!deptId || results.length === 0) return;
+    let alive = true;
+    const todo = results.filter((c) => !stats[c.id]).slice(0, 60);
+    (async () => {
+      for (let i = 0; i < todo.length && alive; i += 6) {
+        const chunk = todo.slice(i, i + 6);
+        const got = await Promise.all(chunk.map((c) =>
+          fetchReviewStats({ schoolDomain, deptId, courseId: c.id }).then((st) => [c.id, st] as const).catch(() => null)
+        ));
+        if (!alive) return;
+        setStats((prev) => {
+          const next = { ...prev };
+          for (const g of got) if (g) next[g[0]] = g[1];
+          return next;
+        });
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results, deptId, schoolDomain, statsEpoch]);
 
   // 実在確認（1人1回。confirms サブコレクションに create）
   async function handleConfirm(course: Course) {
@@ -264,14 +357,21 @@ export default function CourseSearchScreen() {
     try {
       const doc = await getTimetable(user.uid, semesterKey);
       const current = doc?.sessions ?? [];
-      if (current.some((s) => s.day === course.day && s.period === course.period)) {
+      // 曜日・時限の無い講義（集中・オンデマンド）はホームの「その他」欄へ。同じ名前が入っていれば重複（I-8）
+      const toOther = course.day === null || course.period === null;
+      if (toOther) {
+        if (current.some((s) => !isPlaced(s) && s.name.trim() === course.name.trim())) {
+          setNotice(t("courseSearch.alreadyOther"));
+          return;
+        }
+      } else if (current.some((s) => s.day === course.day && s.period === course.period)) {
         setNotice(t("courseSearch.occupied"));
         return;
       }
       const next = [...current, courseToSession(course, theme.timetableCells)];
       await saveTimetableSessions(user.uid, semesterKey, next, { initVisibility: doc === null });
       setAddedIds((prev) => new Set(prev).add(course.id));
-      setNotice(t("courseSearch.added"));
+      setNotice(t(toOther ? "courseSearch.addedOther" : "courseSearch.added"));
     } catch (e) {
       console.warn("course add failed:", e);
       setNotice(t("common.saveFailed"));
@@ -338,6 +438,34 @@ export default function CourseSearchScreen() {
         </TouchableOpacity>
       </View>
 
+      {deptReady && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.slotScroll}
+          contentContainerStyle={styles.slotRow}
+          keyboardShouldPersistTaps="handled"
+        >
+          {DAYS.map((d) => {
+            const on = slotDay === d;
+            return (
+              <TouchableOpacity key={d} style={[styles.slotChip, on && styles.slotChipOn]} onPress={() => setSlotDay(on ? null : d)}>
+                <Text style={[styles.slotChipText, on && styles.slotChipTextOn]}>{dayLabel(language, d)}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          <View style={styles.slotDivider} />
+          {PERIODS.map((p) => {
+            const on = slotPeriod === p;
+            return (
+              <TouchableOpacity key={p} style={[styles.slotChip, on && styles.slotChipOn]} onPress={() => setSlotPeriod(on ? null : p)}>
+                <Text style={[styles.slotChipText, on && styles.slotChipTextOn]}>{p}{t("timetable.periodSuffix")}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+
       {notice && <Text style={styles.notice}>{notice}</Text>}
 
       {loading ? (
@@ -372,6 +500,7 @@ export default function CourseSearchScreen() {
               // 検索前は空白だったので、何をすればいいか1行だけ案内する
               <View style={styles.center}>
                 <Text style={styles.hint}>{t("courseSearch.searchHint")}</Text>
+                {deptReady && <Text style={styles.hint}>{t("courseSearch.slotHint")}</Text>}
               </View>
             )
           }
@@ -384,6 +513,12 @@ export default function CourseSearchScreen() {
                   <TouchableOpacity activeOpacity={0.6} onPress={() => openDetail(item)}>
                   <View style={styles.nameRow}>
                     <Text style={styles.courseName}>{item.name}</Text>
+                    {stats[item.id]?.count ? (
+                      <Text style={styles.stars}>
+                        {`★${(stats[item.id].average ?? 0).toFixed(1)}`}
+                        <Text style={styles.starsCount}>{` (${stats[item.id].count})`}</Text>
+                      </Text>
+                    ) : null}
                     {item.verified ? (
                       <Text style={styles.badgeOfficial}>{t("courseSearch.official")}</Text>
                     ) : cs?.verifiedByCrowd ? (
@@ -393,8 +528,7 @@ export default function CourseSearchScreen() {
                     )}
                   </View>
                   <Text style={styles.courseMeta}>
-                    {item.teacher} · {item.day}
-                    {item.period}
+                    {item.teacher} · {item.day !== null ? `${item.day}${item.period}` : t("courseSearch.noSlot")}
                     {item.campus ? ` · ${item.campus}` : ""}
                     {item.credits !== null ? ` · ${item.credits}${t("courseSearch.credits")}` : ""}
                   </Text>
@@ -405,6 +539,18 @@ export default function CourseSearchScreen() {
                       {t("courseSearch.lectureCode")}: {lectureCodeOf(item)}
                     </Text>
                   ) : null}
+                  {(() => {
+                    const taking = friendsTakingCourse(item, friendSessions, allFriends);
+                    if (taking.length === 0) return null;
+                    const names = taking.slice(0, 3).map((f) => f.nickname).join("・");
+                    const more = taking.length > 3 ? ` +${taking.length - 3}` : "";
+                    return (
+                      <View style={styles.friendsRow}>
+                        <Ionicons name="people" size={12} color={theme.primary} />
+                        <Text style={styles.friendsText} numberOfLines={1}>{`${names}${more}${t("courseSearch.friendsTaking")}`}</Text>
+                      </View>
+                    );
+                  })()}
                   </TouchableOpacity>
                   {/* 未確認講義: 確認数 + 確認ボタン（自分が未確認のときだけ押せる） */}
                   {!item.verified && (
@@ -606,6 +752,20 @@ function makeStyles(theme: Theme) {
 
     // 배지 + 확인
     nameRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+    stars: { fontSize: 12, fontWeight: "800", color: "#F5A623" },
+    starsCount: { fontSize: 11, fontWeight: "600", color: theme.textSecondary },
+    friendsRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+    friendsText: { flexShrink: 1, fontSize: 11.5, fontWeight: "700", color: theme.primary },
+    slotScroll: { flexGrow: 0 },
+    slotRow: { paddingHorizontal: 12, paddingBottom: 8, gap: 6, alignItems: "center" },
+    slotChip: {
+      minWidth: 34, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, alignItems: "center",
+      borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card,
+    },
+    slotChipOn: { borderColor: theme.primary, backgroundColor: theme.primary },
+    slotChipText: { fontSize: 12, fontWeight: "700", color: theme.textSecondary },
+    slotChipTextOn: { color: "#fff" },
+    slotDivider: { width: 1, height: 18, backgroundColor: theme.border, marginHorizontal: 4 },
     badgeOfficial: {
       fontSize: 10, fontWeight: "700", color: theme.primary,
       backgroundColor: theme.primary + "1A", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4,

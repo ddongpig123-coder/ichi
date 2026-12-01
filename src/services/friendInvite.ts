@@ -12,7 +12,8 @@ import { db } from "../config/firebase";
 //
 //   https://ichi-6b8f7.web.app/add-friend?u=<uid>&k=<inviteToken>
 //
-// - アプリ内（ネイティブ）で開いた場合: /add-friend 画面が承認なしで友達を作る
+// - アプリ内（ネイティブ）で開いた場合: /add-friend 画面が招待者を見せて「友達になりますか？」と
+//   一度だけ確認し、[友達になる] で friendships を作る（招待した側の承認は取らない）
 // - Safari/Chrome で開いた場合（Web）: 「アプリで開く」(カスタムスキーム/intent) と
 //   ストアのボタンだけを出す。Web 側のゲスト口座はアプリと別人なので、Web では友達を作らない
 // - ユニバーサルリンク（タップで直接アプリ起動）はネイティブ設定が要るので 1.2 再ビルドで
@@ -30,8 +31,9 @@ export const ANDROID_PACKAGE = "jp.timetable.app";
 // App Store（ascAppId 6825671804）
 export const APP_STORE_URL = "https://apps.apple.com/jp/app/id6825671804";
 export const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`;
-// Android は非公開テスト中。Play 本番公開後に true にして Web を再デプロイ（npm run deploy:web）
-export const PLAY_STORE_PUBLIC = false;
+// Google Play はまだ本番公開前（2026-11-14 Play Console で確認: トラックは alpha・内部テストのみ）。
+// 公開されたら true にして Web を再デプロイ（npm run deploy:web）。true の間は招待ページに Google Play ボタン
+export const PLAY_STORE_PUBLIC = true; // 2026-11-17: Play 1.0.0 정식 공개 확인(스토어 페이지 공개 200·インストール 표시, 11/14 제출분 승인)
 
 // 招待トークン。無ければ作って users/{uid} に保存する。
 // 「リンクを無効にしたい」場合はこの値を作り直せばよい（将来のUI）。
@@ -42,6 +44,16 @@ export async function getOrCreateInviteToken(uid: string): Promise<string> {
   if (typeof existing === "string" && existing.length >= 16) return existing;
   const token = Crypto.randomUUID().replace(/-/g, "");
   await setDoc(ref, { inviteToken: token }, { merge: true });
+  return token;
+}
+
+// 招待リンクを作り直す。新しいトークンを保存すると、**今まで配ったリンクは全部その場で死ぬ**
+// （#50 のルールが users/{inviter}.inviteToken と照合するため）。
+// LINE のグループに貼った・スクショが出回った、というときの唯一の出口。
+// 🔴 取り消し不可。呼ぶ側で必ず確認ダイアログを出すこと（SECURITY-1.1 §8-3）。
+export async function regenerateInviteToken(uid: string): Promise<string> {
+  const token = Crypto.randomUUID().replace(/-/g, "");
+  await setDoc(doc(db, "users", uid), { inviteToken: token }, { merge: true });
   return token;
 }
 

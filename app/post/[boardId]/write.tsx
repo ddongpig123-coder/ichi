@@ -23,6 +23,9 @@ import { findBannedWords } from "../../../src/utils/contentFilter";
 import BannedWordWarning from "../../../src/components/common/BannedWordWarning";
 import type { Theme } from "../../../src/theme/themes";
 import { BOARDS, boardLabel, isQaBoard, QA_TAGS, type BoardId } from "../../../src/types/board";
+import { offerPushAfter } from "../../../src/components/push/offerPush";
+import AttachPicker from "../../../src/components/attach/AttachPicker";
+import { uploadAttachImages, type PendingImage } from "../../../src/services/imageAttachService";
 
 export default function WriteScreen() {
   const insets = useSafeAreaInsets();
@@ -41,11 +44,14 @@ export default function WriteScreen() {
   const [body, setBody] = useState(template);
   const [tag, setTag] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // 添付写真（送信時にアップロード → パスを投稿に）
+  const [images, setImages] = useState<PendingImage[]>([]);
+  const [uploading, setUploading] = useState(false);
   // 禁止語が見つかったら投稿を止めて警告を出す（2026-11-02 から制限。言い換えてもらう）
   const [bannedWords, setBannedWords] = useState<string[]>([]);
   const bodyTouched = body.trim().length > 0 && body.trim() !== template.trim();
   const canSubmit = title.trim().length > 0 && bodyTouched;
-  const leave = useConfirmDiscard(title.trim().length > 0 || bodyTouched);
+  const leave = useConfirmDiscard(title.trim().length > 0 || bodyTouched || images.length > 0);
 
   async function handleSubmit() {
     if (!title.trim()) { notify(t("post.titleRequired")); return; }
@@ -62,8 +68,22 @@ export default function WriteScreen() {
     setBannedWords([]);
     setSubmitting(true);
     try {
-      await createPost(schoolDomain, boardId as BoardId, user.uid, title.trim(), body.trim(), isQa ? tag : null);
+      let paths: string[] = [];
+      if (images.length) {
+        setUploading(true);
+        try {
+          paths = await uploadAttachImages(user.uid, images);
+        } catch (e) {
+          notify(t("attach.uploadFailed"));
+          return;
+        } finally {
+          setUploading(false);
+        }
+      }
+      await createPost(schoolDomain, boardId as BoardId, user.uid, title.trim(), body.trim(), isQa ? tag : null, paths);
       leave(() => router.back());
+      // 初めての投稿のあとに 1 回だけ「コメントが付いたら通知しましょうか？」（RELEASE-PLAN N2）
+      offerPushAfter("post", user.uid, language, t);
     } catch (e: any) {
       // 所属違い（ルールが弾いた）ときは理由を案内に、それ以外は分かる言葉に差し替える
       notify(t("post.submitFailed"), isPermissionDenied(e) ? writeErrorBody(e, t) : friendlyErrorBody(e, t));
@@ -125,12 +145,14 @@ export default function WriteScreen() {
           </Text>
         )}
 
+        <AttachPicker images={images} onChange={setImages} />
+
         <TouchableOpacity
           style={[styles.submitBtn, (submitting || !canSubmit) && styles.disabled]}
           onPress={handleSubmit}
           disabled={submitting || !canSubmit}
         >
-          <Text style={styles.submitText}>{submitting ? t("post.submitting") : t("post.submit")}</Text>
+          <Text style={styles.submitText}>{uploading ? t("attach.uploading") : submitting ? t("post.submitting") : t("post.submit")}</Text>
         </TouchableOpacity>
       </ScrollView>
 

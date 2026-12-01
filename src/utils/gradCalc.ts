@@ -14,10 +14,13 @@ export interface GradRecord {
   id: string;
   name: string;
   units: number;
-  zone: ZoneId;              // 登録時に配当表で判定 or 利用者が選択
+  zone: ZoneId;              // 登録時に配当表で判定 or 利用者が選択（商学部以外は各学部の区分 id を文字列で入れる）
   status: RecordStatus;
   source: "timetable" | "manual";
   semesterKey?: string;      // 時間割由来のとき（例 "2025-春"）
+  // どの学部の記録か（2026-11-30〜 商学部以外にも記録を広げた）。無い = 商学部（従来の記録）。
+  // 商学部以外は zoneCtxKey（学部/学科/在籍区分）を入れ、その学部の区分にだけ数える
+  ctx?: string;
   ownCourseManual?: boolean; // 自コース扱いを利用者が指定（2023〜の商学専門演習3・4年＝担当教員が自コース所属 / 配当表に無い基幹科目）
   createdAt: number;
 }
