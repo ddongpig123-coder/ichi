@@ -128,10 +128,59 @@ S7 강의검색·강의평 · S8 졸업요건 UI · S9 시간표 메이커 v2·�
 2. 준희: `eas build --profile release --platform ios` · `--platform android` → `eas submit`(iOS) / AAB 수동 업로드(Android)
 3. ASC 새 버전 1.1.1 + 「새로운 기능」 문안(아래) → 심사 제출 / Play 프로덕션 새 버전
 4. 공개되면 §4-2 그대로: `STORE_LATEST` 1.1.1 → 1.1.0 마지막 OTA → `app.json` 1.1.1·`eas.json` 덮어쓰기 정리
-**「새로운 기능」 문안**
-- ja: 掲示板・メッセージに写真を添付できるように／授業の情報にキャンパスを表示／商学部以外の学部も、時間割の科目から卒業要件の「取得済」を記録／対応大学を69校＋海外大学（交換留学生）に拡大／講義検索で曜日・時限から探す・同じ授業の友達・星の平均を表示／先生の名前でも検索／時間割は長押しで×をタップしてまとめて削除／友達の時間割を大きく表示／卒業要件の設定をたたんで見やすく
-- ko: 게시판·쪽지에 사진 첨부 / 수업 정보에 캠퍼스 표시 / 상학부 외 학부도 시간표 과목으로 졸업요건 「取得済」 기록 / 지원 대학 69곳 + 해외 대학(교환학생)으로 확대 / 강의 검색: 요일·교시로 찾기, 같은 수업 듣는 친구, 별점 평균 / 교수 이름으로도 검색 / 시간표 길게 눌러 × 로 삭제 / 친구 시간표 크게 보기 / 졸업요건 설정 접기
-- en: Attach photos to posts and messages / Campus shown in class info / Graduation credits from your timetable for every faculty / More universities (69 + overseas exchange students) / Course search by day & period, friends taking the course, average ratings / Search by instructor / Long-press to delete classes / Larger friend timetables / Tidier graduation settings
+**🔁 12/02 다시 빌드한다** — 11/30 빌드(iOS 12 · Android 5)는 쓰지 않는다. 그 뒤 들어간 것: 사진 첨부(#163)·캠퍼스(#162)·他学部 取得済(#161)·보안 7건(#165)·버그 11건(#166)·「自動で組む」 v2(#167)·튜토리얼 친구 2명 초대(#164).
+특히 **아이폰 사진 권한 문구는 `locales/ja.json`·`ko.json` 이 `app.json` 보다 우선**이라 #163 만으로는 안 바뀌었다 → 12/02 PR 에서 두 파일도 고쳤다(네이티브 문구 = 빌드에만 들어간다). 「새로운 기능」 문구와 심사 빌드의 내용이 맞아야 한다(2.3).
+package.json 은 11/30 이후 변경 없음.
+
+**「새로운 기능」 문안 (ASC — 일·한·영 각각)**
+```
+ja
+・掲示板・メッセージに写真を添付できるように
+・時間割を「自動で組む」をリニューアル（必修科目の提案・時間割スコア）
+・授業の情報にキャンパスを表示
+・商学部以外の学部も、時間割の科目から卒業要件の「取得済」を記録
+・対応大学を69校＋海外大学（交換留学生）に拡大
+・講義検索：曜日・時限から探す／同じ授業の友達／星の平均／先生の名前でも検索
+・時間割は長押しで×をタップしてまとめて削除
+・友達の時間割を大きく表示
+・はじめての方へ：友達の招待をかんたんに
+```
+```
+ko
+・게시판·쪽지에 사진 첨부
+・시간표 「자동 편성」 새 단장 (필수 과목 제안 · 시간표 점수)
+・수업 정보에 캠퍼스 표시
+・상학부 외 학부도 시간표 과목으로 졸업요건 「取得済」 기록
+・지원 대학 69곳 + 해외 대학(교환학생)으로 확대
+・강의 검색: 요일·교시로 찾기 / 같은 수업 듣는 친구 / 별점 평균 / 교수 이름으로 검색
+・시간표 길게 눌러 × 로 삭제
+・친구 시간표 크게 보기
+・처음 쓰는 분: 친구 초대를 더 쉽게
+```
+```
+en
+- Attach photos to posts and messages
+- Redesigned "Build my timetable" (required-course suggestions, timetable score)
+- Campus shown in class info
+- Graduation credits from your timetable for every faculty
+- 69 universities + overseas exchange students
+- Course search by day & period, friends in the same class, average ratings, instructor names
+- Long-press to delete classes
+- Larger friend timetables
+- Easier friend invites for new users
+```
+**Google Play 출시 노트**(각 500자 이내 — 위 문안 그대로 태그로 감싼다)
+```
+<ja-JP>
+（上の ja 9行）
+</ja-JP>
+<ko-KR>
+（上の ko 9行）
+</ko-KR>
+<en-US>
+（上の en 9行）
+</en-US>
+```
 
 ## 5. 위험과 대책
 
