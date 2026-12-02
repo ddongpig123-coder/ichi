@@ -7,7 +7,7 @@
 
 ---
 
-## 👉 지금 여기: **드라마 「彼氏の3限」 조회 약 1만(11/28) → 드라마를 주력으로.** 2차 Higgsfield 무료 체험은 **카드 인증에서 거절돼 접음(12/1)**. 대신 유료 견적을 실측 — Seedance 2.5는 20초 140크레딧으로 비싸지만 **Seedance 2.0 Mini는 15초 15크레딧**($49로 약 66개) → [MARKETING-TOOLS §7](MARKETING-TOOLS.md). 준비물: 1차 묶음 프롬프트([MARKETING-SPRINT2-PROMPTS.md](MARKETING-SPRINT2-PROMPTS.md), 모델만 바꾸면 됨) · 인물 정지 화면 3장. 👉 다음: 무료 10크레딧으로 Mini 10초 시험(준희 승인 필요) → 품질 괜찮으면 Plus 한 달 결제 여부 결정 → 3화부터 제작. 그 사이 준희: 새 드라마(B) 줄거리 메모 · 친구 시간표 겹쳐 보기 화면 녹화
+## 👉 지금 여기: **드라마 「彼氏の3限」 조회 약 1만(11/28) → 드라마를 주력으로.** 2차 무료 체험은 카드 인증 거절로 접음(12/1). **12/2 결정: 유료(Plus $49 크레딧)는 보류하고 Higgsfield 「무제한」 행사를 1~2주 기다린다**(과거 8월·11.11·블프에 유료 요금제+Seedance 무제한 행사. 무제한은 웹 전용일 수 있음 → 그때는 준희가 사이트에서 생성, Claude는 프롬프트·조립). 행사가 안 나오면 Plus 월간 $49로 싼 모델(Seedance 2.0 Mini 15초 15크레딧·Kling 3.0 Omni) 시험 후 제작 → 견적표 [MARKETING-TOOLS §7](MARKETING-TOOLS.md). 그동안: 친구 화면 교체 3편(R14·R02·V3a) 게시 · 새 드라마(B) 줄거리 메모 · 유튜브 쇼츠 병행 검토. 1차 묶음 프롬프트는 [MARKETING-SPRINT2-PROMPTS.md](MARKETING-SPRINT2-PROMPTS.md)에 그대로 있음
 
 ---
 
