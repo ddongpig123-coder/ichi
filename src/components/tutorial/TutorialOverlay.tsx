@@ -15,6 +15,7 @@ import { getCurrentAcademicYear, getCurrentSemester } from "../../data/semesterT
 import { hasDepartmentData } from "../../data/departments";
 import { notify } from "../../utils/dialog";
 import AddFriendModal from "../friends/AddFriendModal";
+import { useFriends } from "../../contexts/FriendsContext";
 
 // はじめの設定 + 使い方ツアーのポップアップ（2026-11-14 準熙）。src/services/tutorialStore.ts 参照。
 // タブ画面（app/(tabs)/_layout.tsx）の上に重ねて出す。RN の Modal は使わない —
@@ -41,6 +42,10 @@ export default function TutorialOverlay() {
   const [tourIndex, setTourIndex] = useState(0);
   const [addFriendOpen, setAddFriendOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // ③ 友達: 招待リンクを送った回数（2 人が目標 — 2026-12-01 準熙「チュートリアルで 2 人招待」）。
+  // 友達の時間割を見るには友達もアプリが要る → 招待がいちばん効く集客。今の友達数は購読でリアルタイムに増える
+  const [invitesSent, setInvitesSent] = useState(0);
+  const { allFriends } = useFriends();
   const [pushBusy, setPushBusy] = useState(false);
   // ④ 通知 を出せるか（通知の部品があり、OS の許可がまだ決まっていない）。null = 確認中
   const [pushAskable, setPushAskable] = useState<boolean | null>(null);
@@ -151,7 +156,8 @@ export default function TutorialOverlay() {
       const r = await shareInvite(user.uid, t("friends.inviteMessage"));
       if (r === "copied") notify(t("friends.inviteCopied"));
       else if (r === "failed") { notify(t("friends.inviteFailed")); return; }
-      afterFriends();
+      // すぐ次へ進めない — 2 人目にも送ってもらう。2 人送ったら「次へ」が主ボタンになる
+      setInvitesSent((n) => n + 1);
     } finally {
       setSharing(false);
     }
@@ -213,21 +219,57 @@ export default function TutorialOverlay() {
       </>
     );
   } else if (stage === "friends") {
+    const GOAL = 2;
+    const reached = invitesSent >= GOAL;
+    const left = Math.max(0, GOAL - invitesSent);
     card = (
       <>
         {setupProgress}
         <Icon name="people-outline" styles={styles} theme={theme} />
         <Text style={styles.title}>{t("tutorial.friendsTitle")}</Text>
         <Text style={styles.body}>{t("tutorial.friendsBody")}</Text>
-        <PrimaryButton label={t("tutorial.friendsInvite")} icon="link-outline" styles={styles} busy={sharing} onPress={sendInvite} />
-        <SecondaryButton
-          label={t("tutorial.friendsSearch")}
-          icon="mail-outline"
-          styles={styles}
-          theme={theme}
-          onPress={() => setAddFriendOpen(true)}
-        />
-        <LaterButton label={t("tutorial.later")} styles={styles} onPress={afterFriends} />
+        {/* 2 人分の枠。送るたびに埋まる */}
+        <View style={styles.inviteSlots}>
+          {Array.from({ length: GOAL }, (_, i) => {
+            const on = i < invitesSent;
+            return (
+              <View key={i} style={[styles.inviteSlot, on && styles.inviteSlotOn]}>
+                <Ionicons name={on ? "checkmark-circle" : "person-add-outline"} size={18} color={on ? theme.primary : theme.textSecondary} />
+                <Text style={[styles.inviteSlotText, on && styles.inviteSlotTextOn]}>
+                  {t(on ? "tutorial.friendsSlotSent" : "tutorial.friendsSlot").replace("{n}", String(i + 1))}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+        <Text style={styles.inviteStatus}>
+          {reached ? t("tutorial.friendsDone") : invitesSent > 0 ? t("tutorial.friendsLeft").replace("{n}", String(left)) : " "}
+          {allFriends.length > 0 ? `  ·  ${t("tutorial.friendsNow").replace("{n}", String(allFriends.length))}` : ""}
+        </Text>
+        {reached ? (
+          <>
+            <PrimaryButton label={t("tutorial.next")} icon="arrow-forward" styles={styles} onPress={afterFriends} />
+            <SecondaryButton label={t("tutorial.friendsInviteMore")} icon="link-outline" styles={styles} theme={theme} onPress={sendInvite} />
+          </>
+        ) : (
+          <>
+            <PrimaryButton
+              label={t(invitesSent > 0 ? "tutorial.friendsInviteNext" : "tutorial.friendsInvite")}
+              icon="link-outline"
+              styles={styles}
+              busy={sharing}
+              onPress={sendInvite}
+            />
+            <SecondaryButton
+              label={t("tutorial.friendsSearch")}
+              icon="mail-outline"
+              styles={styles}
+              theme={theme}
+              onPress={() => setAddFriendOpen(true)}
+            />
+            <LaterButton label={t("tutorial.later")} styles={styles} onPress={afterFriends} />
+          </>
+        )}
       </>
     );
   } else if (stage === "push" || stage === "pushOnly") {
@@ -316,10 +358,7 @@ export default function TutorialOverlay() {
       </Animated.View>
       <AddFriendModal
         visible={addFriendOpen}
-        onClose={() => {
-          setAddFriendOpen(false);
-          afterFriends();
-        }}
+        onClose={() => setAddFriendOpen(false)}
       />
     </View>
   );
@@ -411,6 +450,15 @@ function makeStyles(theme: Theme) {
       backgroundColor: theme.card, borderRadius: 12, borderWidth: 1.5, borderColor: theme.primary, paddingVertical: 13, marginBottom: 6,
     },
     secondaryText: { color: theme.primary, fontSize: 15, fontWeight: "800" },
+    inviteSlots: { width: "100%", flexDirection: "row", gap: 8, marginBottom: 8 },
+    inviteSlot: {
+      flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center",
+      borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.border, paddingVertical: 10,
+    },
+    inviteSlotOn: { borderStyle: "solid", borderColor: theme.primary, backgroundColor: theme.primary + "12" },
+    inviteSlotText: { fontSize: 13, fontWeight: "700", color: theme.textSecondary },
+    inviteSlotTextOn: { color: theme.primary },
+    inviteStatus: { fontSize: 12.5, fontWeight: "700", color: theme.primary, marginBottom: 14, textAlign: "center" },
     laterBtn: { paddingVertical: 10, paddingHorizontal: 20 },
     laterText: { color: theme.textSecondary, fontSize: 14, fontWeight: "700" },
     dots: { flexDirection: "row", gap: 6, marginBottom: 16 },
