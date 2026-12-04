@@ -13,8 +13,10 @@ import * as Updates from "expo-updates";
 // ============================================================
 
 // 2026-11-20: iOS（App Store 公開 11/20 08:56 JST）・Android（Play 公開）とも 1.1.0 を確認して書き換え
+// 2026-12-04: iOS 1.1.1（12/04 承認 → 手動リリース）を App Store で確認して iOS だけ書き換え。
+//             Android は Play で 1.1.1 が公開されたのを確認してから（それまで 1.1.0 のまま）
 export const STORE_LATEST: Record<"ios" | "android", string> = {
-  ios: "1.1.0",
+  ios: "1.1.1",
   android: "1.1.0",
 };
 
