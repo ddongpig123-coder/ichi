@@ -295,7 +295,8 @@ Firestore 경로 `schools/waseda.jp/departments/161973/courses/{id}` — deptId�
 - 변환 규칙은 `convert-hosei-syllabus.mjs` 머리 주석이 정본: 학기 春/秋/年間(→둘 다) · 칸마다 1건 · 칸 없음·集中·日曜 → 「その他」(null) · id `授業コード-学期` · `lectureCode` = 授業コード · 같은 수업이 여러 분류 표에 다시 나오면 1건 · 캠퍼스는 教室 첫 글자(市/多/小).
 - deptId = **법정대 공식 사이트의 학부 경로명**(`www.hosei.ac.jp/keiei/` → `keiei`). Web시라버스 내부 코드는 자동 수집 금지라 확인하지 않는다. 한 번 정하면 바꾸지 말 것(Firestore 경로).
 - 12/05 경영학부 수집: Cowork(Claude in Chrome)가 13개 분류 표를 페이지마다 6초 쉬며 읽음 → **631행**, 분류별 「○件」과 전부 일치, 授業コード 중복 0. ⚠️ 목록 화면이 開講時期·備考·긴 교수명을 「…」로 자른다(서버가 자름) → 학기는 앞 글자로 판정되므로 문제없음, 잘린 科目名·教員名은 **シラバスPDF 목차로 채운다**(`binran/extract-hosei-pdf-index.mjs` → `convert-hosei-syllabus.mjs --index`). 경영 PDF 목차 664건. 과목명 끝 「(2019年度以降入学者)」는 뗀다. 첫 dry-run(목차 없이): 631행 → 914건(春 455 · 秋 459, 年間 수업은 양쪽) · その他 30 · 경고 16(잘린 교수명) · 「_」 묶음 안내 행 1
-- 첫 학부 = **経営学部**(졸업요건 `hosei-management-2026.json` 이 이미 있음). 방법이 서면 나머지 학부로.
+- 첫 학부 = **経営学部**(졸업요건 `hosei-management-2026.json` 이 이미 있음). ✅ **12/05 적재 완료 914건**(春 455 · 秋 459, その他 30, 검증 오류 0) — `schools/hosei.ac.jp/departments/keiei/courses`. 「オータムセッション」 1건(A5415)은 판정 수정(#180) 후 재실행 때 추가(덮어쓰기라 안전).
+- **다른 학부 절차**(같은 방법): ① Cowork 로 그 학부 「全科目一覧」을 분류별 TSV 로(페이지마다 6초 이상 쉬기) ② `info.hosei-kyoiku.jp/2026syllabus/` 에서 그 학부 PDF 받기 → `extract-hosei-pdf-index.mjs` ③ `convert-hosei-syllabus.mjs --dept <공식 사이트 경로명> --index …` → dry-run → 적재 ④ `departments.ts` 의 `HOSEI` 에 추가 → OTA
 
 ## 14. 완료 정의 (PR을 올리기 전 자기 점검)
 
