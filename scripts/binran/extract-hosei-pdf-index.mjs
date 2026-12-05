@@ -44,10 +44,11 @@ const parts = text.split(/【\s*([A-Z0-9]{3,8})\s*】/); // [앞, code, 본문, 
 for (let i = 1; i < parts.length; i += 2) {
   const code = parts[i];
   const body = parts[i + 1] ?? '';
-  const m = body.match(/^(.*?)［([^］]*)］/s);
+  const m = body.match(/^(.*?)［([^］]*)］([^.．]*)/s);
   if (!m) continue;
-  // 본문 끝에 다음 항목의 분류명이 붙어 있지만 ［…］ 앞까지만 쓰므로 영향 없음
-  out[code] = { name: N(m[1]), teacher: N(m[2]).replace(/\s*[,、]\s*/g, '、') };
+  // 본문 끝에 다음 항목의 분류명이 붙어 있지만 ［…］ 뒤 「春学期授業 /Spring . . .」의 점선 앞까지만 쓰므로 영향 없음
+  // term = 開講時期(「春学期授業 /Spring」「集中・その他 /intensive ・ other courses」). 목록 화면에서 開講時期가 빈칸인 행을 채운다
+  out[code] = { name: N(m[1]), teacher: N(m[2]).replace(/\s*[,、]\s*/g, '、'), term: N(m[3]) };
 }
 console.error(`목차 항목 ${Object.keys(out).length}건`);
 console.log(JSON.stringify(out, null, 1));

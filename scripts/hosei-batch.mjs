@@ -92,7 +92,7 @@ for (const f of HOSEI_FACULTIES) {
     summary.push({
       slug: f.slug, ja: f.ja, tsv: tsvs.length, index: Object.keys(index).length,
       rows: rep.stats.rows, 春: rep.stats.bySemester['春'] ?? 0, 秋: rep.stats.bySemester['秋'] ?? 0,
-      その他: rep.stats.unscheduled, 채움: rep.stats.filledFromIndex.name + rep.stats.filledFromIndex.teacher,
+      その他: rep.stats.unscheduled, 채움: rep.stats.filledFromIndex.name + rep.stats.filledFromIndex.teacher + (rep.stats.filledFromIndex.term ?? 0),
       경고: rep.stats.warnings, status: results.join(' / '),
     });
     if (rep.warnings.length) console.log(`\n⚠️ ${f.ja} 경고:`, JSON.stringify(rep.warnings.slice(0, 5).map((w) => `${w.code} ${w.why}`)));
