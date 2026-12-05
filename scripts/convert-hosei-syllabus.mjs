@@ -6,7 +6,9 @@
 //   - 그래서 준희가 브라우저로 본 「全科目一覧」 표(曜日・時限 포함)를 탭 구분 텍스트로 저장한 것을 변환한다.
 //
 // 실행 (scripts 에서):
-//   node convert-hosei-syllabus.mjs --year 2026 --dept <deptId> --tsv ~/Downloads/hosei/keiei-2026.tsv [--tsv 다른파일] --out output
+//   node convert-hosei-syllabus.mjs --year 2026 --dept <deptId> --tsv ~/Downloads/hosei/keiei-2026.tsv [--tsv 다른파일] \
+//     [--index output/hosei-keiei-2026-index.json] --out output
+//   --index = シラバスPDF 목차(binran/extract-hosei-pdf-index.mjs 출력). 목록 화면이 「...」로 자른 科目名·教員名을 채운다
 // 출력:
 //   output/courses-hosei-<dept>-<year>-10.json  (春)
 //   output/courses-hosei-<dept>-<year>-20.json  (秋)
@@ -22,6 +24,7 @@
 //     日曜는 앱 시간표에 칸이 없다 → 「その他」로(메이지 크롤은 日曜를 스킵했다. 여기선 잃지 않게 null).
 //   - id = `授業コード-学期`(칸이 2개 이상이면 `-요일교시` 덧붙임). 授業コード 는 lectureCode 에도 넣는다(분반 구별).
 //   - 같은 授業コード·학기·칸이 여러 분류 표에 다시 나오면 1건(먼저 나온 행 유지).
+//   - 과목명 끝의 「(2019年度以降入学者)」 같은 입학년도 꼬리표는 뗀다(검색·표시용. id 는 授業コード 라 겹치지 않음).
 //   - 캠퍼스: 教室 첫 글자 市→市ケ谷 / 多→多摩 / 小→小金井. 그 밖은 null.
 import fs from 'fs';
 import path from 'path';
@@ -32,6 +35,7 @@ const tsvs = args.flatMap((a, i) => (args[i - 1] === '--tsv' ? [a] : []));
 const year = Number(opt('--year'));
 const dept = opt('--dept');
 const outDir = opt('--out') || 'output';
+const index = opt('--index') ? JSON.parse(fs.readFileSync(opt('--index'), 'utf8')) : {};
 if (!tsvs.length || !year || !dept) {
   console.error('usage: --year 2026 --dept <deptId> --tsv <file.tsv> [--tsv ...] [--out output]');
   process.exit(1);
@@ -59,6 +63,10 @@ function headerMap(cells) {
   }
   return m;
 }
+const TRUNC = /(\.\.\.|…)$/;
+// 「国際コミュニケーション論I(2019年度以降入学者)」→「国際コミュニケーション論I」. 잘려서 「(2019年度以降入...」로 끝나도 뗀다
+const stripCohort = (s) => s.replace(/\s*[(（]\s*\d{4}\s*年度\s*(以降|以前)\s*入学者\s*[)）]/g, '')
+  .replace(/\s*[(（][^()（）]*(\.\.\.|…)$/, '').trim();
 const isHeader = (cells) => cells.some((c) => /授業コード/.test(N(c))) && cells.some((c) => /科目名/.test(N(c)));
 
 function semesters(raw) {
@@ -86,7 +94,7 @@ function campus(room) {
   return null;
 }
 
-const report = { source: tsvs.map((f) => path.basename(f)), year, dept, rows: 0, skipped: [], unscheduled: [], warnings: [] };
+const report = { source: tsvs.map((f) => path.basename(f)), year, dept, rows: 0, filled: { name: 0, teacher: 0 }, skipped: [], unscheduled: [], warnings: [] };
 const byKey = new Map();
 const now = Date.now();
 
@@ -102,15 +110,23 @@ for (const f of tsvs) {
     if (need.length) throw new Error(`${f}: 머리글에 필요한 열이 없다 → ${need.join(',')}`);
     const get = (k) => (map[k] === undefined ? '' : N(cells[map[k]]));
     report.rows++;
-    const code = get('code'), name = get('name'), semRaw = get('sem'), teacher = get('teacher');
+    const code = get('code'), semRaw = get('sem');
+    const idx = index[code];
+    let name = get('name'), teacher = get('teacher');
+    if (idx && (TRUNC.test(name) || !name)) { name = idx.name; report.filled.name++; }
+    if (idx && (TRUNC.test(teacher) || !teacher)) { teacher = idx.teacher; report.filled.teacher++; }
+    name = stripCohort(name);
     const where = { file: path.basename(f), line: li + 1, code, name };
     if (!code || !name) { report.warnings.push({ ...where, why: '授業コード·科目名 빈칸' }); return; }
+    // 「_」 같은 코드 = 여러 수업을 묶은 안내 행(예: 「情報学入門I/II…・情報…」) → 수업이 아니다
+    if (!/^[A-Z0-9]{3,}$/.test(code)) { report.skipped.push({ ...where, why: `授業コード 아님(${code})` }); return; }
     if (/休講/.test(name + teacher + get('category'))) { report.skipped.push({ ...where, why: '休講' }); return; }
     const sems = semesters(semRaw);
     if (!sems) { report.warnings.push({ ...where, why: `학기 해석 불가: ${semRaw}` }); return; }
     const sl = slots(get('slot'));
     if (sl.bad) { report.warnings.push({ ...where, why: `曜日・時限 해석 불가: ${sl.bad}` }); return; }
-    if (/…|\.\.\.$/.test(teacher)) report.warnings.push({ ...where, why: `교수명이 잘려 있음: ${teacher}` });
+    if (TRUNC.test(teacher)) report.warnings.push({ ...where, why: `교수명이 잘려 있음: ${teacher}` });
+    if (TRUNC.test(name)) report.warnings.push({ ...where, why: `과목명이 잘려 있음: ${name}` });
     const creditsRaw = get('credits');
     const credits = /^[0-9]+$/.test(creditsRaw) ? Number(creditsRaw) : null;
     if (creditsRaw && credits === null) report.warnings.push({ ...where, why: `単位 해석 불가: ${creditsRaw}` });
@@ -148,6 +164,7 @@ report.stats = {
   bySemester: cnt(courses, (c) => c.semester),
   byCampus: cnt(courses, (c) => c.campus ?? 'null'),
   unscheduled: courses.filter((c) => c.day === null).length,
+  filledFromIndex: report.filled,
   skipped: report.skipped.length,
   warnings: report.warnings.length,
 };
