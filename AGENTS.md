@@ -45,6 +45,8 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 - 규칙 배포: `npx firebase-tools deploy --only firestore:rules` (프로젝트 ichi-6b8f7)
 
 ## 병렬 작업 축 (충돌 방지)
+> 🔴 **2026-12-05: 태희 은퇴 → 모든 축·데이터·규칙·`src/types/` 변경을 준희가 맡는다.** 아래 「태희 축」「태희 창구」는 이력으로만 남긴다.
+> 문서 곳곳의 「태희에게 요청」「태희 담당」은 이제 「준희(Claude)가 직접」으로 읽을 것.
 - 태희 축: 인증/시간표/친구/i18n·온보딩 — `authService`, `timetableService`, `friendRequestService`, 관련 화면
 - 준희 축: 게시판/쪽지/라운지/신고·차단/테마 — `boardService`, `loungeService`, `chatService`, 관련 화면
 - `firestore.rules`·`src/types/` 변경과 규칙 배포는 태희 창구로 일원화
@@ -93,7 +95,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 3. ~~채팅이 학교 스코프~~ → `chats/` 최상위로 이전. 구 경로 `schools/{sd}/chats` 는 **#91 로 닫았다**(12/01 조건 충족 — 마지막 쓰기 10/31·「옮긴 방 0」. 규칙 블록 삭제, 문서는 남김)
    → 🔴 구 경로에 chats 규칙을 되살리지 말 것(타교 유저에게 보낸 쪽지가 영영 안 간다). 12/02 배포로 실효(SECURITY-1.1 §1-2)
 
-### 🔴 그래서 지금 태희 쪽에 남은 것 (이 순서)
+### 🔴 그래서 지금 (옛 태희 몫으로) 남은 것 (이 순서) — 12/05 부터 준희 담당
 1. **#50 머지 → 규칙 배포(준희 `npm run deploy:rules`)** — 친구 수락 없는 관계 차단 + 초대 토큰 경로 + 좋아요 1인1회 + 하한 0 + tag 상한.
    빌드5(`6ba8c4b`) 내장 코드와 전부 호환 확인(11-10). **댓글 단계2 는 #99 로 분리** — 🔴 그건 **1.2 스토어 빌드 이후**
    (빌드5가 `lastCommentId` 를 안 보낸다. OTA 로는 못 푼다 — 새로 설치한 사람의 첫 실행은 내장 코드. OTA-2026-11 §0)
