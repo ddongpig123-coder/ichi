@@ -16,7 +16,10 @@
 //   - 曜日時限① 열이 없는 표(他分野指定科目 = 다른 트랙 수업 재게재, 旧履修 인정표)는 건너뛴다.
 //   - （本年度休講） 행, ※5(商学部生は履修できません) 행은 제외.
 //   - 학기: 通年→春·秋 둘 다 / 春·夏(春Q·夏Q·夏集中…)→春 / 秋·冬→秋.
-//   - 요일·교시가 「無」(온디맨드)거나 없으면(集中) 시간표 칸이 없으므로 제외(메이지 크롤과 같은 규칙).
+//   - 요일·교시가 「無」(온디맨드)거나 비어 있으면(集中講義) day·period 를 null 로 낸다 = 앱 시간표의
+//     「その他」 칸(I-8, src/types/course.ts). 메이지 크롤(UNSCHEDULED_RE)과 같은 규칙. 2026-12-05 추가 —
+//     그 전(10/25·12/05 첫 적재)은 이 행들을 건너뛰었다. id 의 칸 자리는 「その他」.
+//     해석 못 하는 값(「無」도 빈칸도 아님)은 지금처럼 warnings + 제외.
 //   - 주 2회 수업(①②)은 칸마다 1건. 앱은 Course 1건 = 시간표 1칸이기 때문.
 //   - 두 PDF에 같은 수업(NFKC 과목명·클래스·학기·요일교시)이 있으면 1건(먼저 준 --pdf 값 유지).
 //     단위가 다르면 credits=null(커리큘럼마다 다름), 교수가 다르면 report.conflicts에 기록.
@@ -62,14 +65,15 @@ function slot(raw) {
   if (!VALID_DAYS.includes(m[1])) return { ok: false, raw: t };
   return { ok: true, day: m[1], period: Number(m[2]) };
 }
+// day·period 가 null(「その他」 칸)이면 칸 자리에 「その他」. 칸 있는 수업의 id 는 예전과 같다(재적재 = 같은 문서 덮어쓰기).
 function makeId(name, cls, sem, day, period) {
-  return [name.normalize('NFKC'), cls, sem, `${day}${period}`]
+  return [name.normalize('NFKC'), cls, sem, day && period ? `${day}${period}` : 'その他']
     .filter(Boolean).join('-')
     .replace(/[^\w가-힣ぁ-んァ-ヶー一-龯]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
 
-const report = { source: pdfs.map((p) => path.basename(p)), year, dept: DEPT, tables: [], skipped: [], conflicts: [], warnings: [] };
+const report = { source: pdfs.map((p) => path.basename(p)), year, dept: DEPT, tables: [], skipped: [], unscheduled: [], conflicts: [], warnings: [] };
 const byKey = new Map(); // 중복 제거 키 → course
 const now = Date.now();
 
@@ -105,12 +109,18 @@ for (const pdf of pdfs) {
         const good = slots.filter((s) => s.ok);
         const bad = slots.filter((s) => !s.ok);
         if (bad.some((b) => b.raw !== '無')) report.warnings.push({ ...where, why: `요일교시 해석 불가: ${bad.map((b) => b.raw).join(',')}` });
-        if (!good.length) {
-          report.skipped.push({ ...where, why: /集中/.test(semRaw) ? '集中講義(요일교시 없음)' : `요일교시 없음(${slots.map((s) => s.raw).join(',') || '빈칸'})` });
+        let uniq;
+        if (good.length) {
+          // 같은 칸이 ①②에 두 번 나오면 1건
+          uniq = [...new Map(good.map((s) => [`${s.day}${s.period}`, s])).values()];
+        } else if (bad.every((b) => b.raw === '無')) {
+          // 「無」(온디맨드)뿐이거나 칸이 비었다(集中講義) → 「その他」 칸 1건
+          uniq = [{ day: null, period: null }];
+          report.unscheduled.push({ ...where, why: /集中/.test(semRaw) || !slots.length ? '集中講義(요일교시 없음)' : '無(온디맨드)' });
+        } else {
+          report.skipped.push({ ...where, why: `요일교시 해석 불가(${bad.map((b) => b.raw).join(',')})` });
           continue;
         }
-        // 같은 칸이 ①②에 두 번 나오면 1건
-        const uniq = [...new Map(good.map((s) => [`${s.day}${s.period}`, s])).values()];
         for (const sem of sems) {
           for (const s of uniq) {
             // 두 PDF의 같은 수업은 표기가 조금 다르다(「Ⅰ」 vs 「I」, 전각 vs 반각) → NFKC로 비교
@@ -163,6 +173,8 @@ report.stats = {
   courses: courses.length,
   bySemester: cnt(courses, (c) => c.semester),
   bySource: cnt(courses, (c) => c._src),
+  unscheduled: courses.filter((c) => c.day === null).length, // 「その他」 칸 수업(문서 수. 通年은 春·秋 2건)
+  unscheduledRows: cnt(report.unscheduled, (s) => s.why), // PDF 행 기준(두 PDF 중복 포함)
   skippedByReason: cnt(report.skipped, (s) => s.why.replace(/\(.*\)$/, '')),
   warnings: report.warnings.length,
   conflicts: report.conflicts.length,
@@ -173,5 +185,8 @@ console.log(JSON.stringify(report.stats, null, 1));
 // ── 기대값 (2026-10-25 실행, 2026年度 配当表: 2024以降 9/30판 34p + 2023以前 10/19판 26p) ──
 // 春 692 + 秋 632 = 1,324건 (2024以降 1,233 + 2023以前 전용 91)
 // 제외: 本年度休講 354 / 요일교시 없음(無) 17 / 集中講義 6 / ※5 2 · warnings 0 · conflicts 0
+// ↑ 2026-12-05 부터 無 17·集中 6 행은 제외 대신 「その他」 칸(day·period null)으로 나온다.
+//   칸 있는 1,324건은 그대로이고 unscheduled 만큼 늘어난다(PDF 행 23 → 두 PDF 중복은 1건, 通年은 2건이라
+//   문서 수가 23 과 딱 같지 않을 수 있다). 12/05 실행 숫자는 DATA-MANUAL §13-1-a 에 적는다.
 // 요일교시 칸 수: 2024以降 1,234 / 2023以前 1,010 (pdftext 결과를 NFKC 정규식으로 센 값과 같아야 한다)
 // 다른 해에 숫자가 크게 다르면 표 구조(열 이름·괘선 그리는 방식)부터 gridtest.mjs로 확인할 것.
