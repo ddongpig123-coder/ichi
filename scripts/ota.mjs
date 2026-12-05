@@ -4,10 +4,10 @@
 //   eas update --branch production --environment production --message "<메시지>"
 // 를 저장소 루트에서 실행한다. --environment production 이 항상 붙으므로 「Select environment」가 안 뜬다.
 //
-// 시험판(TestFlight 1.1.0 = eas.json 의 beta 프로필)에만 보내기:
+// 시험판(TestFlight = eas.json 의 beta 프로필)에만 보내기:
 //   npm run ota -- --beta "알림 기본 켜짐"
-//   → APP_VERSION_OVERRIDE=1.1.0 으로 runtime 을 시험판(1.1.0)에 맞추고 --branch beta 로 보낸다.
-//     스토어 1.0.0 사용자에게는 가지 않는다(채널·runtime 이 다름).
+//   → APP_VERSION_OVERRIDE=BETA_VERSION 으로 runtime 을 시험판에 맞추고 --branch beta 로 보낸다.
+//     스토어 사용자에게는 가지 않는다(채널이 다름).
 //
 // 🔴 실행은 준희가 직접(정지선). 🔴 앱 심사 중에는 OTA 금지(OTA-2026-11 머리말).
 // 🔴 규칙을 같이 바꿨다면 순서는 규칙 배포(npm run deploy:rules) → 웹(npm run deploy:web) → OTA.
@@ -23,8 +23,9 @@ if (!message) {
   process.exit(1);
 }
 // 시험판 빌드(eas.json beta)와 같은 버전 = 같은 runtime 이어야 받는다
-// 🔴 다음 버전(1.2.0) 시험판을 만들 때 eas.json beta 의 APP_VERSION_OVERRIDE 와 같이 올린다(지금은 app.json 1.1.0 과 같음)
-const BETA_VERSION = "1.1.0";
+// 🔴 다음 버전(1.2.0) 시험판을 만들 때 eas.json beta 의 APP_VERSION_OVERRIDE 와 같이 올린다
+//    (지금은 beta 에 덮어쓰기가 없어 app.json 1.1.1 과 같음. 12/05 1.1.1 공개 때 1.1.0 → 1.1.1)
+const BETA_VERSION = "1.1.1";
 const branch = beta ? "beta" : "production";
 if (beta) process.env.APP_VERSION_OVERRIDE = BETA_VERSION;
 

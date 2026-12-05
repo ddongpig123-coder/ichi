@@ -34,10 +34,7 @@
       "channel": "beta"
     },
     "release": {
-      "extends": "production",
-      "env": {
-        "APP_VERSION_OVERRIDE": "1.1.1"
-      }
+      "extends": "production"
     }
   },
   "submit": {
