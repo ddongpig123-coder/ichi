@@ -18,7 +18,7 @@
 // 규칙:
 //   - 열은 머리글 이름으로 찾는다(순서가 바뀌어도 됨). 필수: 授業コード·科目名·開講時期·曜日・時限·教員名. 선택: 単位·教室·分類
 //   - 머리글 행이 중간에 다시 나오면(페이지·분류마다) 건너뛴다.
-//   - 학기: 春→春 / 秋→秋 / 年間·通年→春·秋 둘 다. 그 밖(「春季集中」 등)은 앞 글자로 판정, 못 하면 warnings.
+//   - 학기: 春→春 / 秋→秋 / 年間·通年→春·秋 둘 다 / 集中・その他(학기 없음)→春·秋 둘 다. 빈칸·해석 불가면 목차(--index)의 학기로, 그래도 못 하면 warnings.
 //   - 曜日・時限: 「月2/Mon.2」처럼 쓰여 있다 → 칸마다 1건(주 2회 수업은 2건, 와세다와 같은 규칙).
 //     칸이 없고 「集中・その他・無・オンデマンド・未定」 또는 빈칸이면 day/period null = 앱의 「その他」 칸(I-8).
 //     日曜는 앱 시간표에 칸이 없다 → 「その他」로(메이지 크롤은 日曜를 스킵했다. 여기선 잃지 않게 null).
@@ -72,11 +72,15 @@ const isHeader = (cells) => cells.some((c) => /授業コード/.test(N(c))) && c
 function semesters(raw) {
   const t = N(raw);
   if (/年間|通年/.test(t)) return ['春', '秋'];
+  // 「春学期・秋学期」(国際文化 SA 등 = 두 학기 모두 개강) → 둘 다. 앞 글자만 보면 春만 남는다
+  if (/春|Spring/i.test(t) && /秋|Fall/i.test(t)) return ['春', '秋'];
   if (/^春|Spring/i.test(t)) return ['春'];
   if (/^秋|Fall/i.test(t)) return ['秋'];
   // 「オータムセッション」(목록에선 「オータムセッ...」로 잘림) = 秋 / 「サマーセッション」 = 春(와세다와 같이 夏→春)
   if (/^オータム|Autumn/i.test(t)) return ['秋'];
   if (/^サマー|Summer/i.test(t)) return ['春'];
+  // 「集中・その他」(학기 없음 — 해외 연수 등) → 어느 학기에서 찾아도 나오게 春·秋 둘 다(칸은 「その他」)
+  if (/^集中|その他|intensive/i.test(t)) return ['春', '秋'];
   return null;
 }
 // 「月2/Mon.2」「月2/Mon.2, 木2/Thu.2」「集中・その他/intensive」「無/other」 등
@@ -97,7 +101,7 @@ function campus(room) {
   return null;
 }
 
-const report = { source: tsvs.map((f) => path.basename(f)), year, dept, rows: 0, filled: { name: 0, teacher: 0 }, skipped: [], unscheduled: [], warnings: [] };
+const report = { source: tsvs.map((f) => path.basename(f)), year, dept, rows: 0, filled: { name: 0, teacher: 0, term: 0 }, skipped: [], unscheduled: [], warnings: [] };
 const byKey = new Map();
 const now = Date.now();
 
@@ -124,7 +128,9 @@ for (const f of tsvs) {
     // 「_」 같은 코드 = 여러 수업을 묶은 안내 행(예: 「情報学入門I/II…・情報…」) → 수업이 아니다
     if (!/^[A-Z0-9]{3,}$/.test(code)) { report.skipped.push({ ...where, why: `授業コード 아님(${code})` }); return; }
     if (/休講/.test(name + teacher + get('category'))) { report.skipped.push({ ...where, why: '休講' }); return; }
-    const sems = semesters(semRaw);
+    // 開講時期가 빈칸·해석 불가면 シラバスPDF 목차의 학기로 채운다(예: 人間環境 C3462 빈칸 → 목차 「春学期授業」)
+    let sems = semesters(semRaw);
+    if (!sems && idx?.term) { sems = semesters(idx.term); if (sems) report.filled.term++; }
     if (!sems) { report.warnings.push({ ...where, why: `학기 해석 불가: ${semRaw}` }); return; }
     const sl = slots(get('slot'));
     if (sl.bad) { report.warnings.push({ ...where, why: `曜日・時限 해석 불가: ${sl.bad}` }); return; }
