@@ -18,9 +18,13 @@ export interface Department {
   id: string; // 例: "12"（deptId として保存される正規値）
   nameJa: string;
   nameKo: string;
+  // 学部ではなく「学部間共通の区分」（明治 81〜84）。講義検索のチップには出すが、
+  // プロフィールの所属学部の候補には出さない。
+  // ※ 以前は Number(id) < 80 で見分けていたが、早稲田のコード（161973）まで弾いてしまうのでフラグにした
+  common?: boolean;
 }
 
-// 明治大学（10学部 + 学部間共通）。唯一 Firestore に講義が入っている学校。
+// 明治大学（10学部 + 学部間共通）。
 const MEIJI: Department[] = [
   { id: "11", nameJa: "法学部", nameKo: "법학부" },
   { id: "12", nameJa: "商学部", nameKo: "상학부" },
@@ -35,20 +39,28 @@ const MEIJI: Department[] = [
   // 学部間共通（どの学部の学生も履修する区分）。シラバス検索の category 81〜87 と同一コード。
   // 外国語・資格課程(教職)・情報科目は学部コードの検索結果に出ないため別チップで出す（2026-10-25）。
   // ※ これは明治固有の区分。他校に同じ枠があるとは限らないので横展開しないこと。
-  { id: "81", nameJa: "共通外国語科目", nameKo: "공통외국어과목" },
-  { id: "82", nameJa: "資格課程科目", nameKo: "자격과정(교직)과목" },
-  { id: "83", nameJa: "情報関係科目", nameKo: "정보관계과목" },
-  { id: "84", nameJa: "留学生・国際連携科目", nameKo: "유학생·국제연계과목" },
+  { id: "81", nameJa: "共通外国語科目", nameKo: "공통외국어과목", common: true },
+  { id: "82", nameJa: "資格課程科目", nameKo: "자격과정(교직)과목", common: true },
+  { id: "83", nameJa: "情報関係科目", nameKo: "정보관계과목", common: true },
+  { id: "84", nameJa: "留学生・国際連携科目", nameKo: "유학생·국제연계과목", common: true },
   // 87 国際協力人材育成プログラム は 2026年度の開講が0件（クロール結果）のためチップを出さない。
   // 次年度のクロールで科目が出たらここに追加する。
 ];
 
+// 早稲田大学。商学部だけ（2026年度 学科目配当表 PDF から生成 — DATA-MANUAL §13-1-a）。
+// 公式シラバスに繋がらないため配当表が出典。courseNumber・sourceUrl・campus は無い（null）。
+// 他の学部は配当表の形式を学部ごとに確かめてから足す。
+const WASEDA: Department[] = [
+  { id: "161973", nameJa: "商学部", nameKo: "상학부" },
+];
+
 // 学校ドメイン → 学部一覧。
-// 🔴 学校を足すときは「Firestore への適載が終わってから」ここに足す。
-//    早稲田 商学部(161973) は Course JSON までできているが Firestore 未適載なので
-//    まだ載せない（docs/data/MASTERS-INDEX.md の状況を見ること）。
+// 🔴 学校を足すときは「Firestore への適載が終わってから」ここに足す
+//    （ここに載った学部は選べてしまい、0件だと故障に見える）。
+//    早稲田 商学部は 2026-12 に適載してから追加（docs/data/MASTERS-INDEX.md）。
 export const DEPARTMENTS_BY_SCHOOL: Record<string, Department[]> = {
   "meiji.ac.jp": MEIJI,
+  "waseda.jp": WASEDA,
 };
 
 // その学校の学部一覧。データが無い学校・未選択は空配列。
