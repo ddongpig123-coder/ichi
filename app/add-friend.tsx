@@ -55,7 +55,9 @@ export default function AddFriendScreen() {
   const aliveRef = useRef(true);
   useEffect(() => () => { aliveRef.current = false; }, []);
 
-  // 招待者の公開プロフィール（表示用）。usersPublic はサインイン後しか読めないので user を待つ
+  // 招待者の公開プロフィール（表示用）。usersPublic はサインイン後しか読めないので user を待つ。
+  // Web では匿名ログインしない（AuthContext の GUEST_FREE_WEB_PAGES）ので読まない
+  // ＝ Web の案内ページには招待者の名前・写真が出ない（ゲスト口座の水増しを止める方を取った 2026-12-05）
   useEffect(() => {
     let alive = true;
     if (!inviterUid || !user) return;
