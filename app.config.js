@@ -13,6 +13,7 @@
 //    🔴 app.json の version 自体はリリースの日まで据え置く — 先に変えると `npm run ota` の行き先（runtime）が
 //    新しい版になり、ストアの今の版の利用者に OTA が届かなくなる（docs/PUSH-NOTIFICATIONS.md §6）。
 //    2026-11-20 1.1.0 公開 → app.json を 1.1.0 にし、eas.json の上書きは外した（RELEASE-PLAN §4-2 ②）。
+//    2026-12-05 1.1.1 公開 → app.json を 1.1.1 にし、release の上書き（1.1.1）を外した（同じ手順）。
 //    次（1.2.0）の試験版を作るときは eas.json の beta・release に env APP_VERSION_OVERRIDE=1.2.0 を戻す
 const fs = require("node:fs");
 
