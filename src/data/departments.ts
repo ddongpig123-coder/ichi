@@ -54,13 +54,20 @@ const WASEDA: Department[] = [
   { id: "161973", nameJa: "商学部", nameKo: "상학부" },
 ];
 
+// 法政大学。経営学部だけ（Web シラバス「全科目一覧」を準熙のブラウザで表に保存 → convert-hosei-syllabus.mjs。
+// DATA-MANUAL §13-2）。id は公式サイトの学部パス名（www.hosei.ac.jp/keiei/）。lectureCode = 授業コード。
+const HOSEI: Department[] = [
+  { id: "keiei", nameJa: "経営学部", nameKo: "경영학부" },
+];
+
 // 学校ドメイン → 学部一覧。
 // 🔴 学校を足すときは「Firestore への適載が終わってから」ここに足す
 //    （ここに載った学部は選べてしまい、0件だと故障に見える）。
-//    早稲田 商学部は 2026-12 に適載してから追加（docs/data/MASTERS-INDEX.md）。
+//    早稲田 商学部・法政 経営学部は 2026-12 に適載してから追加（docs/data/MASTERS-INDEX.md）。
 export const DEPARTMENTS_BY_SCHOOL: Record<string, Department[]> = {
   "meiji.ac.jp": MEIJI,
   "waseda.jp": WASEDA,
+  "hosei.ac.jp": HOSEI,
 };
 
 // その学校の学部一覧。データが無い学校・未選択は空配列。

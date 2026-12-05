@@ -74,6 +74,9 @@ function semesters(raw) {
   if (/年間|通年/.test(t)) return ['春', '秋'];
   if (/^春|Spring/i.test(t)) return ['春'];
   if (/^秋|Fall/i.test(t)) return ['秋'];
+  // 「オータムセッション」(목록에선 「オータムセッ...」로 잘림) = 秋 / 「サマーセッション」 = 春(와세다와 같이 夏→春)
+  if (/^オータム|Autumn/i.test(t)) return ['秋'];
+  if (/^サマー|Summer/i.test(t)) return ['春'];
   return null;
 }
 // 「月2/Mon.2」「月2/Mon.2, 木2/Thu.2」「集中・その他/intensive」「無/other」 등
