@@ -90,7 +90,8 @@ function slots(raw) {
   const ok = found.filter((s) => VALID_DAYS.includes(s.day));
   const sunday = found.some((s) => s.day === '日');
   if (ok.length) return { ok, sunday };
-  if (!t || /集中|その他|無|オンデマンド|未定|other|intensive/i.test(t) || sunday) return { ok: [], unscheduled: true, sunday };
+  // 「https://hosei-ke...」= 曜日・時限 대신 링크가 걸린 온라인(오ンデマンド) 수업(国際文化 C0400 情報システム概論 등, 教室도 링크) → 「その他」
+  if (!t || /^https?:/i.test(t) || /集中|その他|無|オンデマンド|未定|other|intensive/i.test(t) || sunday) return { ok: [], unscheduled: true, sunday };
   return { ok: [], bad: t };
 }
 function campus(room) {
