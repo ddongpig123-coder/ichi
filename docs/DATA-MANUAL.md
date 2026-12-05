@@ -252,7 +252,10 @@ node parsers/parse-waseda-commerce-haitou.mjs --year 2026 --pdf <2024以降.pdf>
 cd .. && node load-firestore.mjs --file output/courses-waseda-161973-2026-10.json --dept 161973 --school waseda.jp --dry-run
 ```
 출력은 `scripts/output/courses-waseda-161973-2026-{10,20}.json`(gitignore, 메이지 크롤 JSON과 같은 취급)과 `waseda-161973-2026-report.json`(제외 행·충돌·경고).
-Firestore 경로(예정) `schools/waseda.jp/departments/161973/courses/{id}` — deptId는 시라버스 `p_gakubu` 코드. **他校라 실제 적재는 하지 않는다**(앱 학교 분기 1.1 이후, §13).
+Firestore 경로 `schools/waseda.jp/departments/161973/courses/{id}` — deptId는 시라버스 `p_gakubu` 코드.
+✅ **2026-12-05 적재 완료**(준희 맥, 春 692 + 秋 632 = 1,324, 10/25 결과와 숫자 완전 일치 — PDF 2개 모두 그대로). 앱은 `src/data/departments.ts` `WASEDA` 로 학부 칩 노출.
+- 🖱 **PDF 받기 함정(12/05)**: 맥에서 `curl` 로 받으면 PDF 대신 HTML 이 온다(와세다 쪽 차단). registration 페이지의 눈에 띄는 링크 `soc_route_after2024_2026.pdf`·`soc_route_before2023_2026.pdf` 는 **「ROUTE 商学部の手引き」(51쪽, 이수 안내)** 라 배당표가 아니다(파서 0건). **아래 표의 URL 을 크롬으로 직접 열어 다운로드** → 쪽수 34·26 으로 확인
+- 🔴 TODO: 이 파서는 아직 「요일교시 없음 17·集中講義 6」을 **빼고** 있다(아래 규칙의 I-8 「その他」 포함이 메이지 크롤에만 반영됨). 파서를 고쳐 `day/period: null` 로 넣은 뒤 재적재(덮어쓰기라 안전)
 
 **규칙**
 - 두 PDF를 합친다(구 커리큘럼 전용 수업 보충). 같은 수업 = NFKC 과목명·クラス·学期·요일교시가 같은 것 → 1건. 「Ⅰ」/「I」, 전각/반각 표기 차이가 실제로 65쌍 있었다.

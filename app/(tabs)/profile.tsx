@@ -107,7 +107,7 @@ export default function ProfileScreen() {
 
   // 学部の候補（講義データがある学校だけ。それ以外は自由入力）
   const departments = useMemo(
-    () => departmentsForSchool(schoolDomain).filter((d) => Number(d.id) < 80), // 81〜は学部間共通の区分
+    () => departmentsForSchool(schoolDomain).filter((d) => !d.common), // 学部間共通の区分（明治 81〜84）は所属学部ではない
     [schoolDomain]
   );
 
