@@ -1,4 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
+import { usePathname } from "expo-router";
 import { onAuthStateChanged, signInAnonymously, User } from "firebase/auth";
 import { auth } from "../config/firebase";
 import { ensureUserProfile, getUserProfile } from "../services/userService";
@@ -21,6 +23,18 @@ interface AuthContextValue {
   refreshSchoolDomain: () => Promise<void>;
 }
 
+// Web でゲスト口座を作らないページ（2026-12-05）。
+// 友達招待リンク（https://…web.app/add-friend?…）は LINE などからブラウザで開かれ、
+// 画面は「App Store / アプリで開く」ボタンだけなのに、ここで匿名ログインすると
+// 開いた回数だけゲスト口座が増えていた（user-stats の加入者数が実人数より大きく見える原因）。
+// 規約・プライバシーも単体で開かれるだけなので同じ扱い。
+// ※ ネイティブは対象外（アプリで /add-friend を開いたときは uid が要る）。
+// ※ ここからアプリ内の別画面へ移ったら、その時点で匿名ログインする（下の effect）。
+const GUEST_FREE_WEB_PAGES = /^\/(add-friend|terms|privacy)\/?$/;
+function isGuestFreeWebPage(pathname: string | null | undefined): boolean {
+  return Platform.OS === "web" && GUEST_FREE_WEB_PAGES.test(pathname ?? "");
+}
+
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
@@ -36,6 +50,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [schoolDomain, setSchoolDomain] = useState<string | null>(null);
   const [schoolReady, setSchoolReady] = useState(false);
   const [schoolLoadFailed, setSchoolLoadFailed] = useState(false);
+  // Firebase が「ログインなし」と答えた状態（このとき匿名ログインするかを下の effect で決める）
+  const [signedOut, setSignedOut] = useState(false);
+  const signingInRef = useRef(false); // 匿名ログインを二重に呼ばない
+  const pathname = usePathname();
 
   const loadSchoolDomain = useCallback(async (uid: string) => {
     try {
@@ -59,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
+      setSignedOut(!u);
       if (u) {
         // 先に user を差し替える。ensureUserProfile(通信)を待つ間に古い uid のまま
         // 画面が Firestore を読むと、トークンは新 uid なので permission-denied になるため。
@@ -73,13 +92,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 実校スコープ判定のため users.schoolDomain をロードする
         setSchoolReady(false);
         await loadSchoolDomain(u.uid);
-      } else {
-        // ログインなしで匿名自動ログイン
-        await signInAnonymously(auth);
       }
     });
     return unsubscribe;
   }, [loadSchoolDomain]);
+
+  // ログインなし → 匿名自動ログイン（Web の招待・規約ページだけは作らない）
+  useEffect(() => {
+    if (!signedOut) return;
+    if (isGuestFreeWebPage(pathname)) {
+      setLoading(false); // 待たせない（このページは user なしで表示できる）
+      return;
+    }
+    if (signingInRef.current) return;
+    signingInRef.current = true;
+    signInAnonymously(auth)
+      .catch((e) => console.warn("signInAnonymously failed:", e))
+      .finally(() => { signingInRef.current = false; });
+  }, [signedOut, pathname]);
 
   return (
     <AuthContext.Provider value={{ user, loading, schoolDomain, schoolReady, schoolLoadFailed, refreshSchoolDomain }}>
