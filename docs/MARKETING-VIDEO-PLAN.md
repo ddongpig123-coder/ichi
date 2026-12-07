@@ -4,6 +4,7 @@
 > 이 문서가 **흐름의 기억 장치**다. Claude는 세션이 바뀌어도 이 표의 「지금 여기」부터 이어서 준희에게 다음 할 일을 하나씩 알려준다.
 > 단계가 끝나면 ⬜ → ✅ 로 바꾸고 날짜를 적는다. 결정은 [DECISIONS.md](DECISIONS.md)에 한 줄씩.
 > 도구 근거는 [MARKETING-TOOLS.md](MARKETING-TOOLS.md) §7 (Higgsfield 3일 무료).
+> 🆕 **새 세션은 [MARKETING-HANDOFF.md](MARKETING-HANDOFF.md)부터 읽는다** (12/7 인계 메모 — 지금 할 일·규칙·다시 받을 파일).
 
 ---
 
