@@ -54,10 +54,25 @@ const WASEDA: Department[] = [
   { id: "161973", nameJa: "商学部", nameKo: "상학부" },
 ];
 
-// 法政大学。経営学部だけ（Web シラバス「全科目一覧」を準熙のブラウザで表に保存 → convert-hosei-syllabus.mjs。
-// DATA-MANUAL §13-2）。id は公式サイトの学部パス名（www.hosei.ac.jp/keiei/）。lectureCode = 授業コード。
+// 法政大学（2026-12-05 適載: 13学部 + 学部共通 2）。Web シラバス「全科目一覧」をブラウザで表に保存
+// → hosei-batch.mjs（DATA-MANUAL §13-2）。id は公式サイトの学部パス名（www.hosei.ac.jp/keiei/）。lectureCode = 授業コード。
+// 🔴 情報科学部(cis)・理工学部(riko) はまだ載せない — 曜日・時限 の収集を確認中（cis は 575/579 行が空欄）。
 const HOSEI: Department[] = [
+  { id: "hogaku", nameJa: "法学部", nameKo: "법학부" },
+  { id: "bungaku", nameJa: "文学部", nameKo: "문학부" },
+  { id: "keizai", nameJa: "経済学部", nameKo: "경제학부" },
+  { id: "shakai", nameJa: "社会学部", nameKo: "사회학부" },
   { id: "keiei", nameJa: "経営学部", nameKo: "경영학부" },
+  { id: "kokusai", nameJa: "国際文化学部", nameKo: "국제문화학부" },
+  { id: "ningenkankyo", nameJa: "人間環境学部", nameKo: "인간환경학부" },
+  { id: "gendaifukushi", nameJa: "現代福祉学部", nameKo: "현대복지학부" },
+  { id: "careerdesign", nameJa: "キャリアデザイン学部", nameKo: "커리어디자인학부" },
+  { id: "edn", nameJa: "デザイン工学部", nameKo: "디자인공학부" },
+  { id: "seimei", nameJa: "生命科学部", nameKo: "생명과학부" },
+  { id: "gis", nameJa: "グローバル教養学部", nameKo: "글로벌교양학부(GIS)" },
+  { id: "sports", nameJa: "スポーツ健康学部", nameKo: "스포츠건강학부" },
+  { id: "ilac", nameJa: "市ケ谷リベラルアーツ（ILAC）", nameKo: "이치가야 교양(ILAC)", common: true },
+  { id: "koganei-la", nameJa: "小金井リベラルアーツ", nameKo: "고가네이 교양", common: true },
 ];
 
 // 学校ドメイン → 学部一覧。
