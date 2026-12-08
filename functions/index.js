@@ -323,19 +323,42 @@ export const pushOnChatMessage = onDocumentCreated({ document: "chats/{chatId}/m
 });
 
 // アカウントが削除されたら、その人の記録をサーバー側でも消す:
-//   ocrUsage・ocrUserDaily（時間割読み取りの利用記録）· pushTokens（通知の端末トークン）· pushThrottle
+//   ① ocrUsage・ocrUserDaily（時間割読み取りの利用記録）· pushTokens（通知の端末トークン）· pushThrottle
+//      （どれもアプリからは読み書きできないので、アプリの deleteSelfData では消せない）
+//   ② 本人を特定できるデータ — users/{uid}（時間割・ブロック・スクラップごと）· usersPublic · emailIndex ·
+//      友達関係 · 友達申請（2026-12-08 外部レビュー）。
+//      アプリ（userService.deleteSelfData）も同じものを消すが、あちらは 8 秒で打ち切って Auth 削除へ進む
+//      （authService.deleteAccount）。回線が遅い・途中でアプリを閉じた、で残った分をここで必ず消す。
 // docs/legal/PRIVACY.md 第6項「アカウント削除まで」の裏付け。
-// （どれもアプリからは読み書きできないので、アプリの deleteSelfData では消せない）
+// 🔴 投稿・コメント・メッセージ・添付写真は消さない（法的対応の記録として残す方針 — MODERATION.md §1）。
 // v2 には「ユーザー削除後」のトリガーが無いため、ここだけ v1 を使う。
 export const cleanupOnUserDelete = functionsV1
   .region("asia-northeast1")
   .auth.user()
   .onDelete(async (user) => {
+    const uid = user.uid;
     let count = 0;
-    for (const col of ["ocrUsage", "ocrUserDaily", "pushTokens", "pushThrottle"]) {
-      const snap = await db.collection(col).where("uid", "==", user.uid).get();
+    // 1 つ失敗しても残りは続ける（どれが落ちたかだけ記録。uid・メールはログに出さない）
+    const step = async (name, fn) => {
+      try {
+        count += (await fn()) ?? 0;
+      } catch (e) {
+        logger.warn("user cleanup step failed", { step: name, reason: String(e?.message ?? e).slice(0, 200) });
+      }
+    };
+    const deleteQuery = async (query) => {
+      const snap = await query.get();
       await Promise.all(snap.docs.map((d) => d.ref.delete()));
-      count += snap.size;
+      return snap.size;
+    };
+    for (const col of ["ocrUsage", "ocrUserDaily", "pushTokens", "pushThrottle", "emailIndex"]) {
+      await step(col, () => deleteQuery(db.collection(col).where("uid", "==", uid)));
     }
+    await step("friendships", () => deleteQuery(db.collection("friendships").where("participants", "array-contains", uid)));
+    await step("friendRequests(from)", () => deleteQuery(db.collection("friendRequests").where("fromUid", "==", uid)));
+    await step("friendRequests(to)", () => deleteQuery(db.collection("friendRequests").where("toUid", "==", uid)));
+    await step("usersPublic", async () => { await db.doc(`usersPublic/${uid}`).delete(); return 1; });
+    // users/{uid} はサブコレクション（timetables・blocks・scraps）ごと
+    await step("users", async () => { await db.recursiveDelete(db.doc(`users/${uid}`)); return 1; });
     if (count) logger.info("user data cleaned", { count });
   });
