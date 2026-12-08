@@ -316,7 +316,7 @@ export function updateTodayWidget(
   const W = loadWidget();
   if (!W) return;
   const now = new Date();
-  const pick = (list: ClassSession[]) => list.map((s) => [s.day, s.period, s.name, s.room, s.color]);
+  const pick = (list: ClassSession[]) => list.map((s) => [s.day, s.period, s.name, s.room, s.campus, s.color]);
   const signature = JSON.stringify([
     now.toDateString(),
     now.getHours(),

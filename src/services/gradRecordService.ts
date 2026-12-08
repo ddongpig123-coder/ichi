@@ -195,7 +195,9 @@ function currentSemesterKey(now = new Date()): { year: number; sem: "春" | "秋
 export async function loadTimetableSubjects(uid: string, fromYear: number): Promise<TimetableSubject[]> {
   const cur = currentSemesterKey();
   const keys: { key: string; isCurrent: boolean }[] = [];
-  for (let y = fromYear; y <= cur.year; y++) {
+  // おかしな入学年度（1900 など）で何百学期も読みに行かないよう、最大 10 年ぶんまで
+  const startYear = Math.max(Number.isFinite(fromYear) ? fromYear : cur.year, cur.year - 10);
+  for (let y = startYear; y <= cur.year; y++) {
     for (const s of ["春", "秋"] as const) {
       if (y === cur.year && s === "秋" && cur.sem === "春") continue;
       keys.push({ key: `${y}-${s}`, isCurrent: y === cur.year && s === cur.sem });
