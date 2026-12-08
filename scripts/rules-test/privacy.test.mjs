@@ -180,7 +180,7 @@ await t("operators: 운영자 본인도 쓰기 불가", assertFails(setDoc(doc(o
 await t("🔴 operators: 명단 목록 조회(list) → 거부", assertFails(getDocs(collection(op, "operators"))));
 
 // ── reports (신고. 쓰기 전용) ─────────────────────────────────
-await t("reports: 본인 이름으로 신고 생성", assertSucceeds(addDoc(collection(bob, "reports"), { reporterUid: "bob", targetPath: "x", reason: "spam", createdAt: serverTimestamp() })));
+await t("reports: 본인 이름으로 신고 생성", assertSucceeds(addDoc(collection(bob, "reports"), { reporterUid: "bob", targetType: "post", targetPath: "x", targetAuthorUid: "alice", reason: "spam", detail: null, status: "pending", createdAt: serverTimestamp() })));
 await t("reports: reporterUid 위조 → 거부", assertFails(addDoc(collection(bob, "reports"), { reporterUid: "alice", targetPath: "x", reason: "spam" })));
 // 🔴 누가 누구를 신고했는지가 보이면 보복이 가능해진다
 await t("🔴 reports: 읽기 → 거부(작성자 본인도)", assertFails(getDoc(doc(alice, "reports/r1"))));
@@ -189,7 +189,7 @@ await t("reports: 수정 → 거부", assertFails(updateDoc(doc(alice, "reports/
 await t("reports: 삭제 → 거부", assertFails(deleteDoc(doc(alice, "reports/r1"))));
 
 // ── inquiries (문의. 쓰기 전용) ───────────────────────────────
-await t("inquiries: 본인 uid 로 문의 생성", assertSucceeds(addDoc(collection(bob, "inquiries"), { uid: "bob", body: "x", createdAt: serverTimestamp() })));
+await t("inquiries: 본인 uid 로 문의 생성", assertSucceeds(addDoc(collection(bob, "inquiries"), { uid: "bob", message: "x", contact: null, schoolDomain: null, platform: "ios", createdAt: serverTimestamp() })));
 await t("inquiries: uid 위조 → 거부", assertFails(addDoc(collection(bob, "inquiries"), { uid: "alice", body: "x" })));
 await t("🔴 inquiries: 읽기 → 거부(작성자 본인도)", assertFails(getDoc(doc(alice, "inquiries/i1"))));
 await t("inquiries: 수정 → 거부", assertFails(updateDoc(doc(alice, "inquiries/i1"), { body: "x" })));

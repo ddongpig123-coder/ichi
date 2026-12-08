@@ -26,6 +26,7 @@ npm test
 | `courses-and-metas.test.mjs` | 강의 마스터(공식 데이터 **수정·삭제 전면 금지**, `verified:true` 생성 금지) · 확인(`confirms` 1인1회) · 강의평(1인1평·rating 1〜5) · 유저 게시판 메타 · **글·댓글 물리삭제 금지** |
 | `anonymity.test.mjs` | 익명/기명 투고(S4-4) — 기본은 익명, 기명은 `usersPublic.nickname`과 일치 요구(사칭·금칙어 우회 차단), 익명인데 이름 남기면 거부, **작성 후 변경 금지**. **두 필드 없는 구버전 앱**도 통과해야 한다 |
 | `hardening-1201.test.mjs` | **2026-12-01 점검의 구멍 6종**(SECURITY-1.1 §9) — 쪽지 방 선점·참가자 바꿔치기, 친구 신청 status 재사용, `images` 에 남의 경로·외부 URL·익명 사진 글, `createdAt`·`text` 형식, 댓글 `mentionUid`·`images`, 타교·미선택자의 게시판 생성. 「지금 앱이 쓰는 모양은 통과」도 같이 본다 |
+| `review-1208.test.mjs` | **2026-12-08 외부 검토(Gemini)의 구멍 6종** — 옛 공개범위(`public`·`department`) 시간표 읽기, 신고·문의 형식(`status`·길이·모르는 필드), 강의 등록·확인·강의평의 **학교 일치**와 태그 목록, 본체 없는 검색 색인, 게시판 메타 수정, 쪽지 방 갱신(상대 읽음 시각·제목) |
 | `storage/uploads.storage.mjs` | **Storage 규칙**(`storage.rules`) — `npm run test:storage` 로 따로 돈다(Storage 에뮬레이터). 본인 폴더·등록 계정·5MB·이미지만, **목록 조회 금지**, 덮어쓰기·삭제 금지 |
 | `friends.test.mjs` | 친구 관계 — 수락된 신청 없이 생성 불가, 남의 신청·자기 자신 신청 재사용 불가, 친구 공개 시간표 보호, **초대 링크**(토큰 일치만 통과·자기 자신 금지) |
 

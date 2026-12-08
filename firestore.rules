@@ -73,18 +73,20 @@ service cloud.firestore {
              .affectedKeys().hasAny(['verificationLevel']);
       allow delete: if isOwner(uid);
 
-      // 学期別時間割（先輩時間割公開機能・Phase 2）
-      // visibility: "private" | "friends" | "department" | "public"
+      // 学期別時間割
+      // visibility: "private" | "friends" の 2 択（先輩時間割は 2026-08-23 に廃止）。
+      // 🔴 "department" / "public" の読み取り分岐は消した（2026-12-08 外部レビュー）。アプリはもう書かないが、
+      //    昔の文書にその値が残っていると、
+      //      ・"public" … ログインさえしていれば（＝誰でも作れるゲストでも）読めた
+      //      ・"department" … 学校を見ずに学部だけ比べていたうえ、学部未設定どうしは null == null で一致した
+      //    ので、他人に読まれ得た。いまは本人と（friends のときの）友達だけ。昔の値の文書は本人だけが読める。
       match /timetables/{semesterId} {
         // resource == null: その学期の時間割が未作成。友達には「空の時間割」として
         // 見せたいので読み取り(null取得)を許可する（非公開設定との区別のため）。
         allow read: if isOwner(uid)
           || (isSignedIn() && resource == null && isFriendOf(uid))
-          || (isSignedIn() && resource != null && resource.data.visibility == 'public')
           || (isSignedIn() && resource != null && resource.data.visibility == 'friends'
-              && isFriendOf(uid))
-          || (isSignedIn() && resource != null && resource.data.visibility == 'department'
-              && sameDepartment(uid));
+              && isFriendOf(uid));
         allow write: if isOwner(uid);
       }
 
@@ -107,12 +109,6 @@ service cloud.firestore {
 
     function isFriendOf(uid) {
       return exists(/databases/$(database)/documents/friendships/$(pairId(request.auth.uid, uid)));
-    }
-
-    // 同一学部判定（読み取り2回発生に注意）
-    function sameDepartment(uid) {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.department
-          == get(/databases/$(database)/documents/users/$(uid)).data.department;
     }
 
     // ── 公開プロフィール（友達検索・表示用の最小情報ミラー） ──
@@ -289,10 +285,34 @@ service cloud.firestore {
     // ── 通報（アプリ審査要件・匿名性維持の前提） ─────────
     // 書き込み専用。他ユーザーの通報履歴は誰にも読ませない。
     // 閲覧・処理は運営（コンソール / Admin SDK）のみ。
+    // 🔑 形も見る（2026-12-08 外部レビュー）。以前は reporterUid しか見ていなかったので、
+    //    status を最初から "actioned" にして運営の「pending だけ見る」一覧から外す・
+    //    1MB の detail を大量に送って通報の列を埋める、ができた。
+    //    値はアプリが送る形そのまま（reportService.createReport / src/types/moderation.ts）。
+    function isValidReport() {
+      let d = request.resource.data;
+      let snap = d.get('snapshot', null);
+      return d.keys().hasOnly(['reporterUid', 'targetType', 'targetPath', 'targetAuthorUid',
+                               'reason', 'detail', 'snapshot', 'status', 'createdAt'])
+        && d.status == 'pending'
+        && d.createdAt == request.time
+        && d.reason in ['spam', 'abuse', 'defamation', 'privacy', 'illegal', 'other']
+        && d.targetType in ['post', 'comment', 'message', 'user', 'review']
+        && d.targetPath is string && d.targetPath.size() <= 500
+        && d.targetAuthorUid is string && d.targetAuthorUid.size() <= 128
+        && (d.get('detail', null) == null || (d.detail is string && d.detail.size() <= 2000))
+        && (snap == null || (snap is map
+             && snap.keys().hasOnly(['title', 'body', 'images'])
+             && (snap.get('title', null) == null || (snap.title is string && snap.title.size() <= 200))
+             && (snap.get('body', null) == null || (snap.body is string && snap.body.size() <= 5000))
+             && (!('images' in snap) || (snap.images is list && snap.images.size() <= 4))));
+    }
+
     match /reports/{reportId} {
       allow read: if false;
       allow create: if isSignedIn()
-        && request.resource.data.reporterUid == request.auth.uid;
+        && request.resource.data.reporterUid == request.auth.uid
+        && isValidReport();
       allow update, delete: if false;
     }
 
@@ -300,8 +320,20 @@ service cloud.firestore {
     // 書き込み専用。本人の uid のみ作成可。閲覧・更新・削除はクライアント不可。
     match /inquiries/{inquiryId} {
       allow read: if false;
+      // 形はアプリが送るもの（inquiryService.submitInquiry）だけ。長さは画面に上限が無いので広めに取る
       allow create: if isSignedIn()
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'message', 'contact', 'schoolDomain', 'platform', 'createdAt'])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 10000
+        && (request.resource.data.get('contact', null) == null
+            || (request.resource.data.contact is string && request.resource.data.contact.size() <= 500))
+        && (request.resource.data.get('schoolDomain', null) == null
+            || (request.resource.data.schoolDomain is string && request.resource.data.schoolDomain.size() <= 64))
+        && (request.resource.data.get('platform', null) == null
+            || (request.resource.data.platform is string && request.resource.data.platform.size() <= 20))
+        && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }
 
@@ -314,11 +346,30 @@ service cloud.firestore {
       return text == null || (text is string && text.size() <= 1000);
     }
 
+    // レビューのタグは決めた 8 つだけ（src/types/course.ts の REVIEW_TAGS と同じ）。無ければ何も見ない。
+    // 以前は中身を見ていなかったので "toString" のような文字列を入れて集計を壊せた。
+    function isValidReviewTags() {
+      let d = request.resource.data;
+      return !('tags' in d) || (d.tags is list && d.tags.size() <= 8
+        && d.tags.toSet().hasOnly(['easyCredit', 'attendanceStrict', 'noAttendance', 'heavyHomework',
+                                   'testBased', 'reportBased', 'intlFriendly', 'japaneseHard']));
+    }
+
+    // 🔑 講義の追加・実在確認・レビューは **その学校を選んだ人だけ**（2026-12-08 外部レビュー。掲示板と同じ belongsToSchool）。
+    //    以前は学校未選択のゲストでも、どの学校にも「講義」を作り、ゲストを 3 つ作って確認を 3 つ付ければ
+    //    確認済みのように見せられた。他校の講義にレビューも書けた。
+    //    アプリは自分の学校の講義しか開かない（course-search は AuthContext の schoolDomain を使う）。
     match /schools/{schoolDomain}/departments/{deptId}/courses/{courseId} {
       allow read: if isSignedIn();
       allow create: if canWriteContent()
+        && belongsToSchool(schoolDomain)
         && request.resource.data.verified == false
-        && request.resource.data.addedBy == request.auth.uid;
+        && request.resource.data.addedBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 200
+        && (request.resource.data.get('teacher', null) == null
+            || (request.resource.data.teacher is string && request.resource.data.teacher.size() <= 200));
       allow update, delete: if false;
 
       // クラウドソーシング確認（ユーザー登録講義の実在確認）。
@@ -328,6 +379,7 @@ service cloud.firestore {
       match /confirms/{uid} {
         allow read: if isSignedIn();
         allow create: if canWriteContent()
+          && belongsToSchool(schoolDomain)
           && request.auth.uid == uid
           && request.resource.data.uid == uid;
         allow delete: if isOwner(uid);
@@ -340,16 +392,20 @@ service cloud.firestore {
       match /reviews/{reviewerUid} {
         allow read: if isSignedIn();
         allow create: if canWriteContent()
+          && belongsToSchool(schoolDomain)
           && request.auth.uid == reviewerUid
           && request.resource.data.rating is int
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5
-          && isValidReviewText();
+          && isValidReviewText()
+          && isValidReviewTags();
         allow update: if isOwner(reviewerUid)
+          && belongsToSchool(schoolDomain)
           && request.resource.data.rating is int
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5
-          && isValidReviewText();
+          && isValidReviewText()
+          && isValidReviewTags();
         allow delete: if isOwner(reviewerUid);
       }
     }
@@ -443,6 +499,21 @@ service cloud.firestore {
     // （以前は参加者なら participants を書き換えて相手を締め出す・人を足すことができた）。
     function keepsParticipants() {
       return request.resource.data.participants == resource.data.participants;
+    }
+
+    // 部屋の更新で触れるのは「最後のメッセージの 3 項目」と「自分の既読」だけ（2026-12-08 外部レビュー）。
+    // 以前は参加者なら何でも書けたので、相手の既読時刻（lastRead.相手）を書き換えて未読を消す・
+    // relatedPostTitle を別の文に変える、ができた。アプリが書くのは chatService.sendMessage / markChatRead の形だけ。
+    function isValidChatUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let d = request.resource.data;
+      return changed.hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderUid', 'lastRead'])
+        && (!changed.hasAny(['lastMessage']) || (d.lastMessage is string && d.lastMessage.size() <= 100))
+        && (!changed.hasAny(['lastMessageAt']) || d.lastMessageAt == request.time)
+        && (!changed.hasAny(['lastSenderUid']) || d.lastSenderUid == request.auth.uid)
+        && (!changed.hasAny(['lastRead'])
+            || (d.lastRead is map
+                && d.lastRead.diff(resource.data.get('lastRead', {})).affectedKeys().hasOnly([request.auth.uid])));
     }
 
     // メッセージ本文は文字列（写真だけなら空文字）。物を入れられると相手のチャット画面が落ちた。
@@ -617,9 +688,14 @@ service cloud.firestore {
       // 既存投稿の索引は Admin SDK で補充（scripts/backfill-post-index.mjs）。
       match /postIndex/{postId} {
         allow read: if isSignedIn();
+        // 🔑 同じ書き込みで **その投稿本体が自分の名義で存在する** こと（2026-12-08 外部レビュー）。
+        //    以前は本体の無い索引だけを大量に作れた → よくある語で検索した人が毎回、存在しない投稿を
+        //    最大 150 件読みに行く（読み取り枠の浪費）。アプリ・自動投稿は本体と同じバッチ / トランザクションで書く。
         allow create: if canWriteContent()
           && belongsToSchool(schoolDomain)
-          && isValidPostIndex();
+          && isValidPostIndex()
+          && getAfter(/databases/$(database)/documents/schools/$(schoolDomain)/boards/$(request.resource.data.boardId)/posts/$(postId))
+               .data.authorUid == request.auth.uid;
         allow update, delete: if false;
       }
 
@@ -636,8 +712,20 @@ service cloud.firestore {
           && request.resource.data.label.size() <= 30
           && request.resource.data.get('description', '') is string
           && request.resource.data.get('description', '').size() <= 100
+          // ユーザーが作る板は "official" を名乗れない（"department" は昔のアプリが送る値）
+          && request.resource.data.get('category', 'custom') in ['custom', 'department']
           && request.resource.data.createdAt == request.time;
-        allow update, delete: if isSignedIn()
+        // 更新は名前と説明だけ・作成時と同じ長さ（アプリに編集画面は無い。以前は作成者なら
+        // category を "official" に変える・何万字の名前にする、ができた）
+        allow update: if isSignedIn()
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['label', 'description'])
+          && request.resource.data.label is string
+          && request.resource.data.label.size() > 0
+          && request.resource.data.label.size() <= 30
+          && request.resource.data.get('description', '') is string
+          && request.resource.data.get('description', '').size() <= 100;
+        allow delete: if isSignedIn()
           && resource.data.createdBy == request.auth.uid;
       }
 
@@ -665,7 +753,8 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidNewChat(chatId);
       allow update: if isSignedIn()
         && request.auth.uid in resource.data.participants
-        && keepsParticipants();
+        && keepsParticipants()
+        && isValidChatUpdate();
       allow delete: if false; // 物理削除禁止（MODERATION.md §1）
 
       match /messages/{messageId} {
@@ -684,7 +773,10 @@ service cloud.firestore {
     // 森の投稿検索の索引（学校掲示板と同じ構造。所属は見ない＝森と同じ条件）。
     match /lounges/{loungeId}/postIndex/{postId} {
       allow read: if isSignedIn();
-      allow create: if canWriteContent() && isValidPostIndex();
+      // 学校掲示板の索引と同じ: 投稿本体が自分の名義で存在すること
+      allow create: if canWriteContent() && isValidPostIndex()
+        && getAfter(/databases/$(database)/documents/lounges/$(loungeId)/posts/$(postId))
+             .data.authorUid == request.auth.uid;
       allow update, delete: if false;
     }
 
