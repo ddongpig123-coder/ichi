@@ -40,6 +40,7 @@
    - riko 적재가 끝나면 `rm -rf ~/Downloads/hosei/pdf` 해도 된다(cis 를 넣게 되면 다시 받는다).
 3. **東洋大学 (가입자 4명, 다음 학교)** — 1단계 진행 중.
    - 공개 시라버스 `https://g-sys.toyo.ac.jp/syllabus/` 는 **Imperva 봇 차단** 뒤 → 스크립트 접속 불가(12/07 재확인, robots.txt 도 차단 페이지). 환경 허용 호스트에 `www.toyo.ac.jp`·`g-sys.toyo.ac.jp` 추가됨.
+   - 🔴 **12/08: 시라버스 화면이 아예 안 열린다** — Claude 가 조종한 맥 크롬·앱 내장 브라우저, 준희가 직접 연 크롬 전부 실패(같은 호스트의 `/portal/` 로그인과 `www.toyo.ac.jp` 는 정상). 사이트 쪽 문제로 보고 **며칠 뒤 다시 열어 본다.** 열리면 아래 1단계부터.
    - 준희에게 **Cowork 1단계 프롬프트**(구조 조사 + 학부 1곳 표본 `toyo-sample-2026.tsv`)를 줬다. 돌아올 것: ① 검색 조건·학부 목록·학부별 건수·목록 열 이름·잘림 여부·이용약관 ② 표본 TSV(구글 드라이브에 올리면 드라이브 커넥터로 읽는다).
    - 그다음: `scripts/convert-toyo-syllabus.mjs`(법정대 변환기와 같은 규칙, 출력 = `Course`) → 2단계 전체 수집 프롬프트 → dry-run → 준희 적재 → `DEPARTMENTS_BY_SCHOOL["toyo.ac.jp"]` → OTA → DATA-MANUAL §13-3 기록.
 4. **숫자 3가지(준희가 주면 계산)** — Firebase 요금(콘솔 usage 화면) · iOS+Android 다운로드 합계 · 지금까지 쓴 AI 비용 → 가입자 1명당 비용 계산.
