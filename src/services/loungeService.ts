@@ -243,6 +243,9 @@ export async function softDeleteLoungeComment(
   const commentRef = doc(commentsCol(loungeId, postId), commentId);
   await runTransaction(db, async (tx) => {
     const post = await tx.get(postRef);
+    // 既に消したコメントなら何もしない（boardService.softDeleteComment と同じ）
+    const comment = await tx.get(commentRef);
+    if (!comment.exists() || comment.data()?.deleted === true) return;
     const count = (post.data()?.commentCount as number | undefined) ?? 0;
     tx.update(commentRef, { deleted: true, deletedAt: Date.now() });
     if (count > 0) {

@@ -198,6 +198,9 @@ export async function softDeleteComment(
   const commentRef = doc(commentsCol(schoolDomain, boardId, postId), commentId);
   await runTransaction(db, async (tx) => {
     const post = await tx.get(postRef);
+    // 既に消したコメントなら何もしない（連打・再試行で commentCount が 2 回減るのを防ぐ）
+    const comment = await tx.get(commentRef);
+    if (!comment.exists() || comment.data()?.deleted === true) return;
     const count = (post.data()?.commentCount as number | undefined) ?? 0;
     tx.update(commentRef, { deleted: true, deletedAt: Date.now() });
     if (count > 0) {

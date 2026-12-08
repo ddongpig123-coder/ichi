@@ -3,7 +3,7 @@ import {
   type QueryConstraint,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
-import type { Course, CourseReview, ReviewTag, Semester } from "../types/course";
+import { REVIEW_TAGS, type Course, type CourseReview, type ReviewTag, type Semester } from "../types/course";
 import type { Day, Period } from "../types/timetable";
 import type { UserLanguage } from "../types/user";
 import { makeBigrams, queryGram, matchesQuery, normalizeForSearch } from "../utils/ngram";
@@ -310,7 +310,11 @@ export function aggregateReviews(reviews: CourseReviewWithUid[], myUid: string):
   const average = count ? reviews.reduce((s, r) => s + r.rating, 0) / count : 0;
   const tagCounts: Partial<Record<ReviewTag, number>> = {};
   for (const r of reviews) {
-    for (const tag of r.tags ?? []) tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+    // 決めたタグだけ数える（"toString" などを入れたレビューで集計が壊れないように）
+    for (const tag of Array.isArray(r.tags) ? r.tags : []) {
+      if (!Object.prototype.hasOwnProperty.call(REVIEW_TAGS, tag)) continue;
+      tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+    }
   }
   const mine = reviews.find((r) => r.uid === myUid) ?? null;
   return { count, average, tagCounts, mine };

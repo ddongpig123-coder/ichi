@@ -82,6 +82,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 先に user を差し替える。ensureUserProfile(通信)を待つ間に古い uid のまま
         // 画面が Firestore を読むと、トークンは新 uid なので permission-denied になるため。
         setUser(u);
+        // user と同時に「学校はまだ読み込み中」に戻す。ensureUserProfile（通信）を待つ間、
+        // 前のアカウントの schoolDomain が新しい user と組み合わさって画面に渡るのを防ぐ。
+        setSchoolReady(false);
         setLoading(false);
         // 匿名ユーザー含め、初回進入時にusersドキュメントを保証する
         try {
@@ -90,7 +93,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.warn("ensureUserProfile failed:", e);
         }
         // 実校スコープ判定のため users.schoolDomain をロードする
-        setSchoolReady(false);
         await loadSchoolDomain(u.uid);
       }
     });

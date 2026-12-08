@@ -32,6 +32,8 @@
 
 ## 3. 지금 기다리는 것 (이 순서)
 
+0. **Gemini 교차 검토 반영(12/08)** — 19건을 대조해 규칙 6곳·서버 함수·앱 코드 6건을 고친 PR. 머지 뒤 준희: `cd ~/ichi && git pull && npm run deploy:rules && npm run deploy:functions && npm run ota -- "보안 점검 반영"`.
+   결정 대기 2건(친구 해제 때 초대 링크 자동 무효화 · 약관 동의·금칙어의 서버 검증)과 보류 목록은 [SECURITY-1.1 §10](SECURITY-1.1.md).
 1. **#186 OTA** — 준희: `cd ~/ichi && git pull && npm run ota -- "법정대 13개 학부 강의 검색 추가"` → 올렸다고 하면 위 curl 로 확인.
 2. **法政 情報科学部(cis)·理工学部(riko) 보류분** — 수집은 끝났고(TSV 는 준희 맥 `~/Downloads/hosei/`) 적재만 안 했다.
    - cis: 579행 중 **575행의 曜日・時限 이 빈칸**(수집 누락 의심). riko: 782행 중 359행이 「集中・その他」(사실인지 미확인).

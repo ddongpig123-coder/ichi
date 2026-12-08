@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "./AuthContext";
+import { useBlock } from "./BlockContext";
+import type { ChatRoom } from "../types/chat";
 import { isChatUnread, markChatRead, subscribeToMyChats } from "../services/chatService";
 import { fetchMyPosts, myPostKey, type MyPostItem } from "../services/myPostsService";
 
@@ -47,8 +49,9 @@ const NotificationsContext = createContext<NotificationsValue>({
 
 export function NotificationsProvider({ children }: { children: React.ReactNode }) {
   const { user, schoolDomain, schoolReady } = useAuth();
+  const { blockedUsers } = useBlock();
 
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [myChats, setMyChats] = useState<ChatRoom[]>([]);
   const [myPosts, setMyPosts] = useState<MyPostItem[]>([]);
   const [seen, setSeen] = useState<Record<string, number>>({});
   // ref ではなく state。ref だとロード完了が再レンダーを起こさず、
@@ -72,14 +75,22 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   // 学校未選択（その他）のユーザーもバッジが正しく出る。
   useEffect(() => {
     if (!user) {
-      setUnreadChatCount(0);
+      setMyChats([]);
       return;
     }
-    const unsub = subscribeToMyChats(user.uid, (chats) => {
-      setUnreadChatCount(chats.filter((c) => isChatUnread(c, user.uid)).length);
-    });
+    const unsub = subscribeToMyChats(user.uid, setMyChats);
     return unsub;
   }, [user]);
+
+  // ブロックした相手の部屋は数えない（ルール上は送信を止められないので、数えると赤丸が消えなくなる）。
+  // 購読は張り直さず、手元の一覧から数え直すだけ（blockedUsers は state なので変わったときだけ再計算）。
+  const unreadChatCount = useMemo(() => {
+    if (!user) return 0;
+    const blocked = new Set(blockedUsers.map((b) => b.blockedUid));
+    return myChats.filter(
+      (c) => isChatUnread(c, user.uid) && !c.participants.some((p) => p !== user.uid && blocked.has(p))
+    ).length;
+  }, [myChats, user, blockedUsers]);
 
   const markChatAsRead = useCallback(
     (chatId: string) => {

@@ -42,7 +42,18 @@ async function writePublicMirror(uid: string, fields: Partial<PublicProfile>): P
 
 export async function getPublicProfile(uid: string): Promise<PublicProfile | null> {
   const snap = await getDoc(publicDoc(uid));
-  return snap.exists() ? (snap.data() as PublicProfile) : null;
+  if (!snap.exists()) return null;
+  const data = snap.data() as PublicProfile;
+  return { ...data, photoURL: safePhotoURL(data.photoURL) };
+}
+
+// 他人のプロフィール写真は自分たちの Storage に置いたものだけ表示する。
+// 規則は https なら何でも通すので、外部 URL を入れられると、友達一覧・招待ページでその人を見た全員の
+// IP と端末情報がその URL の持ち主に渡る（追跡ピクセル）。写真アップロード機能はまだ無いので、
+// 今は実質「他人の写真は出さない」。機能を入れるときはここと規則（isValidPublicProfile）を一緒に直す。
+const PHOTO_URL_PREFIX = "https://firebasestorage.googleapis.com/";
+export function safePhotoURL(url: unknown): string | null {
+  return typeof url === "string" && url.startsWith(PHOTO_URL_PREFIX) ? url : null;
 }
 
 // メール→uid 索引。ルール側で「Authトークンのemailと一致する場合のみ書き込み可」を
