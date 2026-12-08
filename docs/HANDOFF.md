@@ -33,14 +33,11 @@
 ## 3. 지금 기다리는 것 (이 순서)
 
 1. **#186 OTA** — 준희: `cd ~/ichi && git pull && npm run ota -- "법정대 13개 학부 강의 검색 추가"` → 올렸다고 하면 위 curl 로 확인.
-2. **法政 情報科学部(cis)·理工学部(riko) 보류분** — 수집은 끝났고(TSV 는 준희 맥 `~/Downloads/hosei/`) 적재만 안 했다.
-   - cis: 579행 중 **575행의 曜日・時限 이 빈칸**(수집 누락 의심). riko: 782행 중 359행이 「集中・その他」(사실인지 미확인).
-   - 준희에게 부탁해 둔 것: ① 브라우저로 情報科学部 「全科目一覧」 표에 요일이 보이는지 ② 아래 명령의 출력
-     ```bash
-     cd ~/Downloads/hosei && node -e 'const fs=require("fs");const show=(f,filt,n)=>{const L=fs.readFileSync(f,"utf8").split(/\r?\n/);const h=L.find(l=>/授業コード/.test(l)).split("\t");const iS=h.findIndex(x=>/曜日/.test(x));console.log("== "+f+" 머리글: "+h.join(" | "));L.filter(l=>/\t[A-Z0-9]{5}\t/.test(l)&&filt(l.split("\t")[iS]||"")).slice(0,n).forEach(l=>console.log(l.split("\t").slice(2).map(v=>v.slice(0,25)).join(" | ")))};show("cis-2026.tsv",()=>true,5);show("riko-2026.tsv",s=>/集中/.test(s),8)'
-     ```
-   - 보이면 → Cowork 로 cis 만 다시 수집 → `node hosei-batch.mjs --only cis,riko` → `--load` → `src/data/departments.ts` `HOSEI` 에 `cis`·`riko` 추가 PR → OTA.
-   - 끝나면 `rm -rf ~/Downloads/hosei/pdf` (그 전엔 지우지 말 것 — 다시 받는다).
+2. **法政 理工学部(riko) 적재 → 이 PR 머지 → OTA** — 12/07 확인 끝: 「集中・その他」 359행은 卒業研究·ゼミ·実習 류라 사실로 본다. dry-run 春 413 · 秋 431 · 경고 0.
+   - 준희: `cd ~/ichi/scripts && node hosei-batch.mjs --only riko --load` → 「적재 완료 / 적재 완료」 가 나오면 알려 주기.
+   - 🔴 `departments.ts` 에 `riko` 를 넣는 PR 은 **적재가 끝난 뒤에** 머지한다(먼저 머지하면 0건인 학부 칩이 보인다). 머지 뒤 `npm run ota -- "법정대 이공학부 강의 검색 추가"`.
+   - **情報科学部(cis)** 는 사이트(Web シラバス) 자체에 曜日・時限 이 없다(목록·상세 둘 다 빈칸, 12/07 브라우저 확인). 다시 수집해도 소용없다. **준희 결정(12/07): 지금은 넣지 않는다** — 학부 시간표(요일·교시)를 구하면 그때 넣는다. 정본은 [DATA-MANUAL §13-2](DATA-MANUAL.md).
+   - riko 적재가 끝나면 `rm -rf ~/Downloads/hosei/pdf` 해도 된다(cis 를 넣게 되면 다시 받는다).
 3. **東洋大学 (가입자 4명, 다음 학교)** — 1단계 진행 중.
    - 공개 시라버스 `https://g-sys.toyo.ac.jp/syllabus/` 는 **Imperva 봇 차단** 뒤 → 스크립트 접속 불가(12/07 재확인, robots.txt 도 차단 페이지). 환경 허용 호스트에 `www.toyo.ac.jp`·`g-sys.toyo.ac.jp` 추가됨.
    - 준희에게 **Cowork 1단계 프롬프트**(구조 조사 + 학부 1곳 표본 `toyo-sample-2026.tsv`)를 줬다. 돌아올 것: ① 검색 조건·학부 목록·학부별 건수·목록 열 이름·잘림 여부·이용약관 ② 표본 TSV(구글 드라이브에 올리면 드라이브 커넥터로 읽는다).
