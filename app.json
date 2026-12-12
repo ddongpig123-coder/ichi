@@ -91,7 +91,15 @@
           ]
         }
       ],
-      "./plugins/withPortraitFeatureOptional"
+      "./plugins/withPortraitFeatureOptional",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true
+          }
+        }
+      ]
     ],
     "extra": {
       "router": {},

@@ -27,7 +27,10 @@
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "android": {
+        "buildArtifactPaths": ["android/app/build/outputs/mapping/release/mapping.txt"]
+      }
     },
     "beta": {
       "extends": "production",
