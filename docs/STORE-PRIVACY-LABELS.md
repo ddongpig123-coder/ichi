@@ -106,3 +106,18 @@
 - [ ] Google: Email/Name/UserID/OtherInfo/Messages(+선택 Photos) · **Shared 아니요 / 전송중 암호화 예 / 삭제요청 가능 예**
 - [x] **계정·데이터 삭제 수단**(§4) — ✅ 인앱 구현 완료(프로필→계정→계정 삭제)
 - [ ] 방침서(privacy.html)와 라벨 내용 일치 재확인
+
+---
+
+## 6. 2026-12-12 추가 — 「앱을 연 날」 기록(이용 지표, docs/METRICS.md)
+
+> 서버에 **계정·날짜·기기 종류**를 남기므로 아래 1줄씩 추가한다. 분석 SDK·광고 ID·추적은 여전히 **없음**.
+> 🔴 OTA 로 기능이 나간 뒤, **다음 스토어 제출 전까지** 양쪽 콘솔 설문을 고칠 것(라벨과 실제 동작이 다르면 리젝 사유).
+
+| 스토어 | 카테고리 | 세부 | 연결(Linked) | 추적(Tracking) | 목적 |
+|---|---|---|:--:|:--:|---|
+| Apple | Usage Data | **Product Interaction** | 예(uid 로 저장) | 아니요 | **Analytics** |
+| Google | App activity | **App interactions** | — | 공유 아니요 | **Analytics** · 수집 필수(선택 아님) · 전송 중 암호화 예 · 삭제 요청 가능 |
+
+- **ATT(App Tracking Transparency) 팝업: 계속 불필요.** 광고 ID(IDFA) 를 읽지 않고, 다른 회사 앱·웹 데이터와 엮지 않으며, 데이터 브로커에 넘기지 않는다(Apple 의 「추적」 정의에 해당 없음). Android 는 `AD_ID` 권한을 `blockedPermissions` 로 막아 둠(app.json)
+- 위 §0 의 「분석 없음」 문장은 이 기능이 나가는 날부터 「자체 이용 기록(날짜 단위)만 있음」으로 읽을 것

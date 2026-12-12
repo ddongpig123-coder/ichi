@@ -6,14 +6,17 @@
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as functionsV1 from "firebase-functions/v1";
 import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_PERIODS, buildPrompt, extractJson, sanitizePeriods, sanitizeResult } from "./timetablePrompt.js";
 import { isValidExpoToken, tokenDocId, buildCommentPush, buildMessagePush, chunk, isDocId, isUid } from "./push.js";
+import { jstDay as metricsDay, jstDayStartMs, addDays, isDay, computeDailyMetrics } from "./metrics.js";
 
 initializeApp();
 const db = getFirestore();
@@ -324,6 +327,7 @@ export const pushOnChatMessage = onDocumentCreated({ document: "chats/{chatId}/m
 
 // アカウントが削除されたら、その人の記録をサーバー側でも消す:
 //   ocrUsage・ocrUserDaily（時間割読み取りの利用記録）· pushTokens（通知の端末トークン）· pushThrottle
+//   · userDays（アプリを開いた日の記録・利用指標用）
 // docs/legal/PRIVACY.md 第6項「アカウント削除まで」の裏付け。
 // （どれもアプリからは読み書きできないので、アプリの deleteSelfData では消せない）
 // v2 には「ユーザー削除後」のトリガーが無いため、ここだけ v1 を使う。
@@ -332,10 +336,107 @@ export const cleanupOnUserDelete = functionsV1
   .auth.user()
   .onDelete(async (user) => {
     let count = 0;
-    for (const col of ["ocrUsage", "ocrUserDaily", "pushTokens", "pushThrottle"]) {
+    for (const col of ["ocrUsage", "ocrUserDaily", "pushTokens", "pushThrottle", "userDays"]) {
       const snap = await db.collection(col).where("uid", "==", user.uid).get();
       await Promise.all(snap.docs.map((d) => d.ref.delete()));
       count += snap.size;
     }
     if (count) logger.info("user data cleaned", { count });
   });
+
+// ════════════════════════════════════════════════════════════
+// 利用指標（DAU・30 日継続率・DAU/MAU・1 日の利用者の投稿数）— docs/METRICS.md
+// 2026-12-12 準熙承認。分析 SDK（Firebase Analytics 等）は入れない（STORE-PRIVACY-LABELS — 追跡なし）。
+// アプリは「今日開いた」ことだけを markActive に伝える（1 端末・1 アカウント・1 日 1 回）。
+//   userDays/{uid}__{日付} = { uid, day, platform, at } … 日付と端末の種類だけ。画面・操作は記録しない
+// 毎朝 dailyMetrics が前日分を数えて metricsDaily/{日付} に合計だけを書く（uid は書かない）。
+// userDays / metricsDaily は firestore.rules に match が無い = アプリからは読み書きできない（Admin SDK のみ）。
+// 準熙は Firebase コンソール → Firestore → metricsDaily で見る（または node scripts/metrics.mjs）。
+// ════════════════════════════════════════════════════════════
+
+const USER_DAYS_KEEP_DAYS = 400; // プライバシーポリシー第6項「13か月」
+
+export const markActive = onCall(
+  { region: "asia-northeast1", maxInstances: 10, enforceAppCheck: false },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "login-required");
+    const p = request.data?.platform;
+    const platform = p === "ios" || p === "android" || p === "web" ? p : "other";
+    // 日付はサーバーの時計で決める（端末の日付を信用しない）
+    const day = metricsDay();
+    await db.doc(`userDays/${uid}__${day}`).set(
+      { uid, day, platform, at: FieldValue.serverTimestamp() },
+      { merge: true }
+    );
+    return { ok: true };
+  }
+);
+
+const msOf = (v) => (v instanceof Timestamp ? v.toMillis() : typeof v === "number" ? v : null);
+
+// 前日（日本時間）の指標を数えて metricsDaily/{前日} に書く。毎朝 3:30。
+// 読み取り: userDays 30 日分 + Auth 全件（無料）+ 投稿・コメント全件（2026-12 時点で約 1,500 件）。
+// 投稿・コメントが 2 万件を超えたら、作成日での絞り込み（collection group の索引）に切り替えること。
+async function runDailyMetrics(day) {
+  const from = addDays(day, -29);
+  const daysSnap = await db.collection("userDays").where("day", ">=", from).where("day", "<=", day).get();
+  const activeByDay = new Map();
+  const platforms = { ios: 0, android: 0, web: 0, other: 0 };
+  for (const d of daysSnap.docs) {
+    const { uid, day: dd, platform } = d.data();
+    if (!activeByDay.has(dd)) activeByDay.set(dd, new Set());
+    activeByDay.get(dd).add(uid);
+    if (dd === day) platforms[platform in platforms ? platform : "other"]++;
+  }
+
+  const createdDayByUid = new Map();
+  let token;
+  do {
+    const page = await getAuth().listUsers(1000, token);
+    for (const u of page.users) {
+      const ms = Date.parse(u.metadata.creationTime);
+      if (!Number.isNaN(ms)) createdDayByUid.set(u.uid, metricsDay(ms));
+    }
+    token = page.pageToken;
+  } while (token);
+
+  const operators = new Set((await db.collection("operators").select().get()).docs.map((d) => d.id));
+  const start = jstDayStartMs(day);
+  const end = start + 24 * 3600 * 1000;
+  const toRows = (snap, skipDeleted) =>
+    snap.docs
+      .filter((d) => !(skipDeleted && d.get("deleted") === true))
+      .map((d) => ({ ms: msOf(d.get("createdAt")), authorUid: d.get("authorUid") }))
+      .filter((r) => r.ms !== null && r.ms >= start && r.ms < end)
+      .map((r) => ({ day, authorUid: r.authorUid }));
+  const [posts, comments] = await Promise.all([
+    db.collectionGroup("posts").select("createdAt", "authorUid", "deleted").get(),
+    db.collectionGroup("comments").select("createdAt", "authorUid").get(),
+  ]);
+
+  const m = computeDailyMetrics({
+    day,
+    activeByDay,
+    createdDayByUid,
+    operators,
+    posts: toRows(posts, true),
+    comments: toRows(comments, false),
+  });
+  await db.doc(`metricsDaily/${day}`).set({ ...m, platforms, computedAt: FieldValue.serverTimestamp() });
+  return m;
+}
+
+export const dailyMetrics = onSchedule(
+  { schedule: "30 3 * * *", timeZone: "Asia/Tokyo", region: "asia-northeast1", timeoutSeconds: 300, memory: "512MiB" },
+  async () => {
+    const day = addDays(metricsDay(), -1);
+    if (!isDay(day)) return;
+    const m = await runDailyMetrics(day);
+    logger.info("dailyMetrics", { day, dau: m.dau, mau: m.mau, userPosts: m.userPosts });
+
+    // 13 か月より古い「開いた日」の記録を消す（1 回 500 件まで。残りは翌朝）
+    const old = await db.collection("userDays").where("day", "<", addDays(day, -USER_DAYS_KEEP_DAYS)).limit(500).get();
+    await Promise.all(old.docs.map((d) => d.ref.delete()));
+  }
+);
