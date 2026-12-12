@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { usePathname } from "expo-router";
 import { onAuthStateChanged, signInAnonymously, User } from "firebase/auth";
 import { auth } from "../config/firebase";
 import { ensureUserProfile, getUserProfile } from "../services/userService";
+import { markActiveToday } from "../services/activityService";
 
 interface AuthContextValue {
   user: User | null;
@@ -92,10 +93,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 実校スコープ判定のため users.schoolDomain をロードする
         setSchoolReady(false);
         await loadSchoolDomain(u.uid);
+        // 利用指標（docs/METRICS.md）。待たない・失敗しても何もしない
+        void markActiveToday(u.uid);
       }
     });
     return unsubscribe;
   }, [loadSchoolDomain]);
+
+  // 開きっぱなしで日付をまたいだ人も「その日開いた」に数える（前面に戻ったとき 1 日 1 回）
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      const uid = auth.currentUser?.uid;
+      if (state === "active" && uid) void markActiveToday(uid);
+    });
+    return () => sub.remove();
+  }, []);
 
   // ログインなし → 匿名自動ログイン（Web の招待・規約ページだけは作らない）
   useEffect(() => {
