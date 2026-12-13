@@ -14,7 +14,8 @@
 //    新しい版になり、ストアの今の版の利用者に OTA が届かなくなる（docs/PUSH-NOTIFICATIONS.md §6）。
 //    2026-11-20 1.1.0 公開 → app.json を 1.1.0 にし、eas.json の上書きは外した（RELEASE-PLAN §4-2 ②）。
 //    2026-12-05 1.1.1 公開 → app.json を 1.1.1 にし、release の上書き（1.1.1）を外した（同じ手順）。
-//    次（1.2.0）の試験版を作るときは eas.json の beta・release に env APP_VERSION_OVERRIDE=1.2.0 を戻す
+//    2026-12-13 1.2.0 準備 → eas.json の beta・release に APP_VERSION_OVERRIDE=1.2.0 を戻した（ota.mjs BETA_VERSION も 1.2.0）。
+//    1.2.0 公開の日に app.json を 1.2.0 にし、この上書きを外す（同じ手順）。
 const fs = require("node:fs");
 
 module.exports = ({ config }) => {
