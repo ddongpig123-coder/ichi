@@ -55,6 +55,7 @@ import { isMediaSubject } from "../src/utils/gradCalc";
 import ScreenHeader from "../src/components/common/ScreenHeader";
 import SchoolPrompt from "../src/components/common/SchoolPrompt";
 import ScoreBadge from "../src/components/timetable/ScoreBadge";
+import { maybeAskForReview } from "../src/services/reviewPrompt";
 
 // ============================================================
 // 時間割メーカー v2（docs/TIMETABLE-MAKER-V2.md）— 質問に答えると時間割の候補が出る 4 段階:
@@ -558,6 +559,7 @@ export default function TimetableWizardScreen() {
       clearWizardDraft(user.uid, semesterKey);
       setApplyTarget(null);
       router.replace("/(tabs)"); // ホームで新しい時間割を確認
+      void maybeAskForReview(); // 時間割ができた直後（条件を満たすときだけ OS の評価ダイアログ）
     } catch (e) {
       console.warn("wizard apply failed:", e);
       setNotice(t("common.saveFailed"));

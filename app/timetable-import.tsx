@@ -36,6 +36,7 @@ import {
 } from "../src/services/timetableOcrService";
 import { getCurrentAcademicYear, getCurrentSemester, type Semester } from "../src/data/semesterTimetables";
 import { DAYS, PERIODS, isPlaced, otherSessions, type ClassSession, type PlacedSession } from "../src/types/timetable";
+import { maybeAskForReview } from "../src/services/reviewPrompt";
 
 // 時間割スクショ読み取り（RELEASE-PLAN N1 / docs/TIMETABLE-OCR.md §4）
 // 説明 + AI 送信の同意（Apple 審査ガイドライン 5.1.2(i)）→ 画像を選ぶ → 読み取り中 → 確認・修正 → 保存。
@@ -238,6 +239,7 @@ export default function TimetableImportScreen() {
       await saveTimetableSessions(user.uid, semesterKey, next, { initVisibility: !docExists });
       clearOcrDraft(user.uid, semesterKey);
       router.replace("/(tabs)");
+      void maybeAskForReview(); // 時間割ができた直後（条件を満たすときだけ OS の評価ダイアログ）
     } catch (e) {
       console.warn("ocr save failed:", e);
       setError(t("common.saveFailed"));
