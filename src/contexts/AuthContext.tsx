@@ -5,6 +5,7 @@ import { onAuthStateChanged, signInAnonymously, User } from "firebase/auth";
 import { auth } from "../config/firebase";
 import { ensureUserProfile, getUserProfile } from "../services/userService";
 import { markActiveToday } from "../services/activityService";
+import { noteUseDay } from "../services/reviewPrompt";
 
 interface AuthContextValue {
   user: User | null;
@@ -95,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await loadSchoolDomain(u.uid);
         // 利用指標（docs/METRICS.md）。待たない・失敗しても何もしない
         void markActiveToday(u.uid);
+        void noteUseDay(); // 評価ダイアログを出す条件（使った日数）
       }
     });
     return unsubscribe;
@@ -104,7 +106,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       const uid = auth.currentUser?.uid;
-      if (state === "active" && uid) void markActiveToday(uid);
+      if (state === "active" && uid) {
+        void markActiveToday(uid);
+        void noteUseDay();
+      }
     });
     return () => sub.remove();
   }, []);

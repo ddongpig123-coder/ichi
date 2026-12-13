@@ -16,6 +16,7 @@ import {
   APP_STORE_URL, PLAY_STORE_PUBLIC, PLAY_STORE_URL, buildAppOpenUrl, detectMobileOS,
 } from "../src/services/friendInvite";
 import ScreenHeader from "../src/components/common/ScreenHeader";
+import { maybeAskForReview } from "../src/services/reviewPrompt";
 
 // 招待リンク（/add-friend?u=<uid>&k=<token>）の受け口。docs/INVITE-LINK.md
 // - ネイティブ: 招待者を見せて「友達になりますか？」→ [友達になる] で friendships を作る。
@@ -105,7 +106,10 @@ export default function AddFriendScreen() {
       r = "failed";
     }
     // 友達一覧に即反映（購読でも反映されるが、画面を離れていても確実に読み直す）
-    if (r === "added") refreshRef.current().catch(() => {});
+    if (r === "added") {
+      refreshRef.current().catch(() => {});
+      void maybeAskForReview(); // 友達になれた直後（条件を満たすときだけ OS の評価ダイアログ）
+    }
     busyRef.current = false;
     if (!aliveRef.current) return;
     setResult(r);
