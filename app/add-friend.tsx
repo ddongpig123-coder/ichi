@@ -113,6 +113,11 @@ export default function AddFriendScreen() {
   }
 
   function goFriends() {
+    // 友達になれたら、その人の時間割をすぐ開く（同じ授業・空きコマが一目でわかる＝招待の目的）
+    if ((result === "added" || result === "already-friends") && inviterUid) {
+      router.replace(`/(tabs)/friends?friend=${encodeURIComponent(inviterUid)}`);
+      return;
+    }
     router.replace("/(tabs)/friends");
   }
 

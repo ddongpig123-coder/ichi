@@ -9,6 +9,7 @@ import OtherSessionsRow from "../../src/components/timetable/OtherSessionsRow";
 import DefaultAvatar from "../../src/components/common/DefaultAvatar";
 import SemesterSelector from "../../src/components/common/SemesterSelector";
 import AddFriendModal from "../../src/components/friends/AddFriendModal";
+import { shareInvite } from "../../src/services/friendInvite";
 import { useAuth } from "../../src/contexts/AuthContext";
 import { useFriends } from "../../src/contexts/FriendsContext";
 import { useI18n } from "../../src/contexts/I18nContext";
@@ -192,6 +193,14 @@ export default function FriendsScreen() {
     );
   }
 
+  // 友達ゼロのときの「招待リンクを送る」（AddFriendModal と同じ共有処理）
+  const inviteFromEmpty = useCallback(async () => {
+    if (!user) return;
+    const result = await shareInvite(user.uid, t("friends.inviteMessage"));
+    if (result === "copied") notify(t("friends.inviteCopied"));
+    else if (result === "failed") notify(t("friends.inviteFailed"));
+  }, [user, t]);
+
   // ヘッダーは他タブと同じナビゲーションヘッダーに統一（以前はここだけ独自の太字タイトル行だった）。
   // 「+ 追加」は headerRight に置く。
   const navigation = useNavigation();
@@ -292,6 +301,13 @@ export default function FriendsScreen() {
           <View style={styles.emptyBox}>
             <Text style={styles.emptyText}>{t("friends.empty")}</Text>
             <Text style={styles.emptySubText}>{t("friends.emptyHint")}</Text>
+            {/* 友達ゼロの人に、いちばん効く入口（LINE 等で招待リンク）を直接出す。
+                メールアドレス検索は右上「+ 追加」に残す（2026-12 成長計画: 共有経由の DL が最も多い） */}
+            {user && (
+              <TouchableOpacity style={styles.emptyInviteButton} onPress={inviteFromEmpty}>
+                <Text style={styles.emptyInviteText}>{t("friends.emptyInvite")}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
         {/* 削除は行の長押し → 確認ダイアログ（2026-11-08 準熙: 削除ボタンが大きく目立ちすぎた）。行には「メッセージ」だけ残す */}
@@ -396,6 +412,14 @@ function makeStyles(theme: Theme) {
     emptyBox: { paddingVertical: 40, alignItems: "center", gap: 6 },
     emptyText: { fontSize: 14, fontWeight: "700", color: theme.textSecondary },
     emptySubText: { fontSize: 12, color: theme.textSecondary, textAlign: "center", paddingHorizontal: 24 },
+    emptyInviteButton: {
+      marginTop: 10,
+      paddingHorizontal: 20,
+      paddingVertical: 10,
+      borderRadius: 20,
+      backgroundColor: theme.primary,
+    },
+    emptyInviteText: { fontSize: 14, fontWeight: "700", color: "#fff" },
 
     friendRow: {
       flexDirection: "row",
