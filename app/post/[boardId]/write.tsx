@@ -24,6 +24,7 @@ import BannedWordWarning from "../../../src/components/common/BannedWordWarning"
 import type { Theme } from "../../../src/theme/themes";
 import { BOARDS, boardLabel, isQaBoard, QA_TAGS, type BoardId } from "../../../src/types/board";
 import { offerPushAfter } from "../../../src/components/push/offerPush";
+import { invalidateFeedCache } from "../../../src/services/forestFeedService";
 import AttachPicker from "../../../src/components/attach/AttachPicker";
 import { uploadAttachImages, type PendingImage } from "../../../src/services/imageAttachService";
 
@@ -81,6 +82,8 @@ export default function WriteScreen() {
         }
       }
       await createPost(schoolDomain, boardId as BoardId, user.uid, title.trim(), body.trim(), isQa ? tag : null, paths);
+      // 掲示板タブのホーム（最近の投稿）は 60 秒キャッシュ → 消しておかないと戻っても新しい投稿が出ない
+      invalidateFeedCache();
       leave(() => router.back());
       // 初めての投稿のあとに 1 回だけ「コメントが付いたら通知しましょうか？」（RELEASE-PLAN N2）
       offerPushAfter("post", user.uid, language, t);
