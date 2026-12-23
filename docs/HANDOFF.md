@@ -30,6 +30,15 @@
 
 절차·규칙의 정본은 [DATA-MANUAL §13-2](DATA-MANUAL.md), 현황은 [MASTERS-INDEX](data/MASTERS-INDEX.md).
 
+## 3-0. 1.2.0 스토어 제출 상태 (2026-12-23, 준희 12/24 출국)
+
+- **iOS**: 12/23 16:44 JST 심사 제출 → 「심사 대기 중」. 버전 1.2.0 · 빌드 14 · 새 기능 문구 ja/ko/en · **자동 출시**(승인되면 바로 공개).
+  앱 개인정보에 「사용 데이터 › 제품 상호 작용」(분석 · 신원 연결 · 추적 아님) 추가·게시 끝. 스크린샷 순서(STORE-1.2.0 §A-3-2)는 안 바꿨다.
+- **Android**: 12/23 16:41 JST 내부 테스트에 「7 (1.2.0)」 게시(출시 노트 ja/ko/en). **프로덕션 제출은 아직** —
+  남은 것: 사전 출시 보고서 확인 → 데이터 보안에 「앱 활동 › 앱 상호작용」 추가([STORE-PRIVACY-LABELS §6](STORE-PRIVACY-LABELS.md)) → `mapping.txt` 업로드([ANDROID-R8](ANDROID-R8.md)) → 내부 테스트에서 프로덕션으로 승급.
+- 공개되면 [RELEASE-PLAN §4-2](RELEASE-PLAN-2026-12.md) 순서(플랫폼별 `STORE_LATEST` → 1.1.1 마지막 OTA → `app.json` 1.2.0 · `eas.json` 덮어쓰기 제거).
+- 준희가 맡겨서 이번에는 Claude 가 맥 크롬으로 직접 눌렀다(12/23 스레드). 다음 제출 때도 준희에게 먼저 확인할 것.
+
 ## 3. 지금 기다리는 것 (이 순서)
 
 1. **#186 OTA** — 준희: `cd ~/ichi && git pull && npm run ota -- "법정대 13개 학부 강의 검색 추가"` → 올렸다고 하면 위 curl 로 확인.
