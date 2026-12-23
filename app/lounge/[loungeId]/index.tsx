@@ -25,6 +25,7 @@ import type { Theme } from "../../../src/theme/themes";
 import { LOUNGES, isQaLounge, loungeLabel, type LoungeId, type LoungePost } from "../../../src/types/lounge";
 import { qaTagLabel, QA_TAGS } from "../../../src/types/board";
 import LoadError from "../../../src/components/common/LoadError";
+import { onPostsChanged } from "../../../src/utils/postEvents";
 
 export default function LoungePostListScreen() {
   const { loungeId } = useLocalSearchParams<{ loungeId: string }>();
@@ -151,6 +152,9 @@ export default function LoungePostListScreen() {
       }
     }, [load])
   );
+
+  // 投稿・削除の直後は、戻ってくるのを待たずに読み直す（src/utils/postEvents.ts）
+  useEffect(() => onPostsChanged(() => { load({ merge: true }); }), [load]);
 
   async function onRefresh() {
     setRefreshing(true);

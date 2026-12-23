@@ -15,7 +15,7 @@ import { useAuth } from "../../../src/contexts/AuthContext";
 import { useTheme } from "../../../src/contexts/ThemeContext";
 import { useI18n } from "../../../src/contexts/I18nContext";
 import { createLoungePost } from "../../../src/services/loungeService";
-import { invalidateFeedCache } from "../../../src/services/forestFeedService";
+import { notifyPostsChanged } from "../../../src/utils/postEvents";
 import { findBannedWords } from "../../../src/utils/contentFilter";
 import { friendlyErrorBody } from "../../../src/utils/writeError";
 import { notify } from "../../../src/utils/dialog";
@@ -80,8 +80,8 @@ export default function LoungeWriteScreen() {
         }
       }
       await createLoungePost(loungeId as LoungeId, user.uid, title.trim(), body.trim(), isQa ? tag : null, paths);
-      // 掲示板タブのホーム（最近の投稿）は 60 秒キャッシュ → 消しておかないと戻っても新しい投稿が出ない
-      invalidateFeedCache();
+      // 開いている一覧とホームの「最近の投稿」をすぐ読み直させる（戻っただけでは出ないことがあった）
+      notifyPostsChanged();
       leave(() => router.back());
       // 初めての投稿のあとに 1 回だけ「コメントが付いたら通知しましょうか？」（RELEASE-PLAN N2）
       offerPushAfter("post", user.uid, language, t);

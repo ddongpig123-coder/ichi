@@ -35,7 +35,7 @@ import { findBannedWords } from "../../../src/utils/contentFilter";
 import { useNotifications } from "../../../src/contexts/NotificationsContext";
 import BannedWordWarning from "../../../src/components/common/BannedWordWarning";
 import { getOrCreateChat } from "../../../src/services/chatService";
-import { invalidateFeedCache } from "../../../src/services/forestFeedService";
+import { notifyPostsChanged } from "../../../src/utils/postEvents";
 import ModerationMenu from "../../../src/components/common/ModerationMenu";
 import { useI18n } from "../../../src/contexts/I18nContext";
 import { timeAgo } from "../../../src/i18n/translations";
@@ -290,7 +290,7 @@ export default function LoungePostDetailScreen() {
       await loadComments();
     } else {
       await softDeleteLoungePost(loungeId as LoungeId, postId);
-      invalidateFeedCache(); // ホームの「最近の投稿」から消えるように
+      notifyPostsChanged(); // 一覧・ホームからすぐ消えるように
       // 直リンクで開いた場合は戻り先がないので一覧へ差し替え
       if (router.canGoBack()) router.back();
       else router.replace(`/lounge/${loungeId}`);

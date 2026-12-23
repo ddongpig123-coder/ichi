@@ -25,6 +25,7 @@ import type { Theme } from "../../../src/theme/themes";
 import { boardLabel, isQaBoard, qaTagLabel, QA_TAGS, type BoardId, type Post } from "../../../src/types/board";
 import { useBoards } from "../../../src/hooks/useBoards";
 import LoadError from "../../../src/components/common/LoadError";
+import { onPostsChanged } from "../../../src/utils/postEvents";
 
 export default function PostListScreen() {
   const { boardId } = useLocalSearchParams<{ boardId: string }>();
@@ -160,6 +161,9 @@ export default function PostListScreen() {
       }
     }, [load])
   );
+
+  // 投稿・削除の直後は、戻ってくるのを待たずに読み直す（src/utils/postEvents.ts）
+  useEffect(() => onPostsChanged(() => { load({ merge: true }); }), [load]);
 
   async function onRefresh() {
     setRefreshing(true);
