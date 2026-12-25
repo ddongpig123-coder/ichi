@@ -33,6 +33,7 @@ import { findBannedWords } from "../../../src/utils/contentFilter";
 import { useNotifications } from "../../../src/contexts/NotificationsContext";
 import BannedWordWarning from "../../../src/components/common/BannedWordWarning";
 import { getOrCreateChat } from "../../../src/services/chatService";
+import { notifyPostsChanged } from "../../../src/utils/postEvents";
 import { friendlyErrorBody, isPermissionDenied, writeErrorBody } from "../../../src/utils/writeError";
 import { notify } from "../../../src/utils/dialog";
 import { COMMENT_MAX } from "../../../src/data/limits";
@@ -297,6 +298,7 @@ export default function PostDetailScreen() {
       await loadComments();
     } else {
       await softDeletePost(schoolDomain, boardId as BoardId, postId);
+      notifyPostsChanged(); // 一覧・ホームからすぐ消えるように
       // 直リンクで開いた場合は戻り先がないので一覧へ差し替え
       if (router.canGoBack()) router.back();
       else router.replace(`/(tabs)/boards/${boardId}`);

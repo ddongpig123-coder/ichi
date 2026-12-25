@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
+import { onPostsChanged } from "../../../src/utils/postEvents";
 import { useBoards } from "../../../src/hooks/useBoards";
 import { useAuth } from "../../../src/contexts/AuthContext";
 import { useBlock } from "../../../src/contexts/BlockContext";
@@ -67,6 +68,9 @@ export default function BoardsHomeScreen() {
       load().finally(() => setLoading(false));
     }, [load, refreshMyPosts])
   );
+
+  // 投稿・削除の直後はキャッシュを使わず読み直す（src/utils/postEvents.ts）
+  useEffect(() => onPostsChanged(() => { load(true); }), [load]);
 
   async function onRefresh() {
     setRefreshing(true);
