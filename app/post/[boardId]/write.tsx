@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Keyboard,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -84,9 +85,14 @@ export default function WriteScreen() {
       await createPost(schoolDomain, boardId as BoardId, user.uid, title.trim(), body.trim(), isQa ? tag : null, paths);
       // 開いている一覧とホームの「最近の投稿」をすぐ読み直させる（戻っただけでは出ないことがあった）
       notifyPostsChanged();
+      // キーボードを閉じてから戻る（Android: 入力中の画面を外すと戻るボタンが効かなくなる不具合の予防）
+      Keyboard.dismiss();
       leave(() => router.back());
       // 初めての投稿のあとに 1 回だけ「コメントが付いたら通知しましょうか？」（RELEASE-PLAN N2）
-      offerPushAfter("post", user.uid, language, t);
+      // 画面が戻りきってから出す — 戻る動きとダイアログが重なると Android で画面が真っ白になる
+      // おそれがあるため（2026-12-24 太熙の報告。原因は未確定、予防として）
+      const uid = user.uid;
+      setTimeout(() => { offerPushAfter("post", uid, language, t); }, 800);
     } catch (e: any) {
       // 所属違い（ルールが弾いた）ときは理由を案内に、それ以外は分かる言葉に差し替える
       notify(t("post.submitFailed"), isPermissionDenied(e) ? writeErrorBody(e, t) : friendlyErrorBody(e, t));
