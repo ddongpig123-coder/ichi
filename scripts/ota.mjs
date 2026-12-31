@@ -23,8 +23,9 @@ if (!message) {
   process.exit(1);
 }
 // 시험판 빌드(eas.json beta)와 같은 버전 = 같은 runtime 이어야 받는다
-// 🔴 다음 버전(1.2.0) 시험판을 만들 때 eas.json beta 의 APP_VERSION_OVERRIDE 와 같이 올린다
-//    (12/05 1.1.1 공개 때 1.1.0 → 1.1.1. 12/13 1.2.0 준비로 beta·release 에 1.2.0 덮어쓰기 → 여기도 1.2.0)
+// 🔴 다음 버전 시험판을 만들 때 eas.json beta 의 APP_VERSION_OVERRIDE 와 같이 올린다
+//    (12/05 1.1.1 공개 때 1.1.0 → 1.1.1. 12/13 1.2.0 준비로 beta·release 에 1.2.0 덮어쓰기 → 여기도 1.2.0.
+//     12/31 1.2.0 공개 마무리로 덮어쓰기를 뺐다 — 지금은 app.json 1.2.0 과 같다)
 const BETA_VERSION = "1.2.0";
 const branch = beta ? "beta" : "production";
 if (beta) process.env.APP_VERSION_OVERRIDE = BETA_VERSION;
