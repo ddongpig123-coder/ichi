@@ -16,7 +16,7 @@ import { getAuth } from "firebase-admin/auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_PERIODS, buildPrompt, extractJson, sanitizePeriods, sanitizeResult } from "./timetablePrompt.js";
 import { isValidExpoToken, tokenDocId, buildCommentPush, buildMessagePush, chunk, isDocId, isUid } from "./push.js";
-import { jstDay as metricsDay, jstDayStartMs, addDays, isDay, computeDailyMetrics } from "./metrics.js";
+import { jstDay as metricsDay, jstDayStartMs, addDays, isDay, computeDailyMetrics, isMissingIndex } from "./metrics.js";
 
 initializeApp();
 const db = getFirestore();
@@ -376,8 +376,29 @@ export const markActive = onCall(
 const msOf = (v) => (v instanceof Timestamp ? v.toMillis() : typeof v === "number" ? v : null);
 
 // 前日（日本時間）の指標を数えて metricsDaily/{前日} に書く。毎朝 3:30。
-// 読み取り: userDays 30 日分 + Auth 全件（無料）+ 投稿・コメント全件（2026-12 時点で約 1,500 件）。
-// 投稿・コメントが 2 万件を超えたら、作成日での絞り込み（collection group の索引）に切り替えること。
+// 読み取り: userDays 30 日分 + Auth 全件（無料）+ **その日に作られた** 投稿・コメント（createdOn）。
+// その日（start〜end）に作られた文書だけを読む（2026-12-31 点検）。
+// 以前は毎朝 **全部の** 投稿・コメントを読んでいた（select でも 1 件 = 読み取り 1 回）。数が増えるほど
+// 毎日の読み取りが増え続け、いずれ 300 秒・512MB に収まらなくなる。
+// 🔑 collection group を 1 項目の範囲で引くには「単一フィールド索引の除外設定（コレクショングループ・昇順）」が要る。
+//    まだ無いあいだは FAILED_PRECONDITION になるので、**これまでどおり全件を読んで**続ける（集計は止めない）。
+//    そのときのログ（dailyMetrics: index missing）に出る URL を準熙が 1 回開けば作られる。posts と comments の 2 つ。
+//    createdAt が number の昔の文書（端末時刻）は範囲に入らないが、数えるのは「前日」だけなので影響しない。
+async function createdOn(group, startMs, endMs, fields) {
+  try {
+    return await db
+      .collectionGroup(group)
+      .where("createdAt", ">=", Timestamp.fromMillis(startMs))
+      .where("createdAt", "<", Timestamp.fromMillis(endMs))
+      .select(...fields)
+      .get();
+  } catch (e) {
+    if (!isMissingIndex(e)) throw e;
+    logger.warn("dailyMetrics: index missing, reading all documents", { group, reason: String(e?.message ?? e).slice(0, 600) });
+    return db.collectionGroup(group).select(...fields).get();
+  }
+}
+
 async function runDailyMetrics(day) {
   const from = addDays(day, -29);
   const daysSnap = await db.collection("userDays").where("day", ">=", from).where("day", "<=", day).get();
@@ -411,8 +432,8 @@ async function runDailyMetrics(day) {
       .filter((r) => r.ms !== null && r.ms >= start && r.ms < end)
       .map((r) => ({ day, authorUid: r.authorUid }));
   const [posts, comments] = await Promise.all([
-    db.collectionGroup("posts").select("createdAt", "authorUid", "deleted").get(),
-    db.collectionGroup("comments").select("createdAt", "authorUid").get(),
+    createdOn("posts", start, end, ["createdAt", "authorUid", "deleted"]),
+    createdOn("comments", start, end, ["createdAt", "authorUid"]),
   ]);
 
   const m = computeDailyMetrics({

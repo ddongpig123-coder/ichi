@@ -20,7 +20,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
-import { toggleLikeDoc } from "./likeToggle";
+import { likedIdsAmong, toggleLikeDoc } from "./likeToggle";
 import {
   buildPostIndex,
   commitPostWithIndex,
@@ -281,13 +281,35 @@ function boardMetasCol(schoolDomain: string) {
   return collection(db, "schools", schoolDomain, "boardMetas");
 }
 
+// 学生がつくった板は古い順に CUSTOM_BOARDS_MAX 件まで（2026-12-31 点検）。
+// 板の一覧は 掲示板ホーム・自分の投稿・検索・ベスト が **板の数だけ** クエリを出す元になる。
+// 上限が無いと、その学校を選んだ 1 人が板を 1,000 個作るだけで、同じ学校の全員が
+// 掲示板タブを開くたびに数千回の読み取りを払うことになる（規則では個数を縛れない）。
+export const CUSTOM_BOARDS_MAX = 50;
+
+// 板の文書は作成者が書く値。画面は label などをそのまま <Text> に渡すので、
+// 文字列でないものが混ざると一覧ごと落ちる → 形の合うものだけ通す（純粋関数・テスト対象）。
+export function toBoardMeta(id: string, data: DocumentData): BoardMeta | null {
+  if (typeof data.label !== "string" || !data.label) return null;
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  return {
+    id,
+    label: data.label,
+    description: str(data.description) ?? "",
+    // ユーザーが作る板は "official" を名乗れない（表示上も custom 扱い）
+    category: data.category === "department" ? "department" : "custom",
+    ...(str(data.createdBy) ? { createdBy: str(data.createdBy) } : {}),
+    createdAt: toMs(data.createdAt),
+  } as BoardMeta;
+}
+
 export async function fetchCustomBoards(schoolDomain: string): Promise<BoardMeta[]> {
-  const snap = await getDocs(query(boardMetasCol(schoolDomain), orderBy("createdAt", "asc")));
-  return snap.docs.map((d) => ({
-    id: d.id,
-    ...(d.data() as Omit<BoardMeta, "id">),
-    createdAt: toMs((d.data() as any).createdAt),
-  }));
+  const snap = await getDocs(
+    query(boardMetasCol(schoolDomain), orderBy("createdAt", "asc"), limit(CUSTOM_BOARDS_MAX))
+  );
+  return snap.docs
+    .map((d) => toBoardMeta(d.id, d.data()))
+    .filter((b): b is BoardMeta => b !== null);
 }
 
 export async function createBoard(
@@ -480,15 +502,9 @@ export async function fetchLikedCommentIds(
   schoolDomain: string,
   boardId: BoardId,
   postId: string,
-  commentIds: string[],
+  comments: { id: string; likeCount?: number }[],
   uid: string
 ): Promise<Set<string>> {
-  const liked = new Set<string>();
-  await Promise.all(
-    commentIds.map(async (cid) => {
-      const snap = await getDoc(doc(commentLikesCol(schoolDomain, boardId, postId, cid), uid));
-      if (snap.exists()) liked.add(cid);
-    })
-  );
-  return liked;
+  // いいね数 0 のコメントは読まない（likeToggle.likedIdsAmong）
+  return likedIdsAmong(comments, (cid) => doc(commentLikesCol(schoolDomain, boardId, postId, cid), uid));
 }

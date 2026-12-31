@@ -44,6 +44,14 @@
 - 공개되면 [RELEASE-PLAN §4-2](RELEASE-PLAN-2026-12.md) 순서(플랫폼별 `STORE_LATEST` → 1.1.1 마지막 OTA → `app.json` 1.2.0 · `eas.json` 덮어쓰기 제거).
 - 준희가 맡겨서 이번에는 Claude 가 맥 크롬으로 직접 눌렀다(12/23 스레드). 다음 제출 때도 준희에게 먼저 확인할 것.
 
+## 3-00. 1만 명 대비 감사 (2026-12-31)
+
+- 규칙·함수·서비스 전체를 「가입 1만 명」 기준으로 훑었다. 고친 것은 **앱 코드(JS)와 서버 함수뿐, 규칙은 안 건드렸다**(#189 가 아직 열려 있어 겹치지 않게).
+- 반영 순서(준희): PR 머지 → `npm run deploy:functions` → `npm run ota -- "읽기 횟수 줄이기 · 안정성"`. 규칙 배포는 필요 없다.
+- 일일 집계(`dailyMetrics`)는 색인이 생기기 전까지 예전처럼 전체를 읽는다. 함수 로그에 `dailyMetrics: index missing` 이 보이면 그 안의 URL 을 한 번 열어 색인을 만든다(`posts`·`comments` 두 번).
+- 준희가 정할 것(보고서 맨 위): 예산 알림 · App Check · 전체 검색 훑기 범위 · 시간표 사진 하루 상한(4월) · #189 처리.
+- 새로 생긴 것: `npm test`(서비스 단위 테스트, `scripts/unit-test/`) · [README](../README.md) · [ARCHITECTURE](ARCHITECTURE.md).
+
 ## 3. 지금 기다리는 것 (이 순서)
 
 1. **#186 OTA** — 준희: `cd ~/ichi && git pull && npm run ota -- "법정대 13개 학부 강의 검색 추가"` → 올렸다고 하면 위 curl 로 확인.

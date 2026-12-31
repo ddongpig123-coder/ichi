@@ -151,7 +151,7 @@ export default function PostDetailScreen() {
     const c = await fetchComments(schoolDomain, boardId as BoardId, postId);
     setComments(c);
     if (user && c.length) {
-      fetchLikedCommentIds(schoolDomain, boardId as BoardId, postId, c.map((x) => x.id), user.uid)
+      fetchLikedCommentIds(schoolDomain, boardId as BoardId, postId, c, user.uid)
         .then(setLikedComments)
         .catch(() => {});
     }

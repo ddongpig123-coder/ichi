@@ -1,5 +1,6 @@
 import {
-  addDoc, average, collection, count, deleteDoc, doc, getAggregateFromServer, getDoc, getDocs, limit, query, setDoc, where,
+  addDoc, average, collection, count, deleteDoc, doc, getAggregateFromServer, getCountFromServer, getDoc, getDocs, limit, query, setDoc, where,
+  type DocumentData,
   type QueryConstraint,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
@@ -46,6 +47,22 @@ export interface CourseSearchParams {
   period?: Period | null;
 }
 
+// 講義の文書 → Course。ユーザー登録講義（verified:false）は **書いた人の値がそのまま入る** ので形を確かめる
+// （2026-12-31 点検）。name が文字列でない文書が 1 つあるだけで、並べ替え（localeCompare）・表示で
+// その学部の検索画面が全員ぶん落ちた。形の合わないものは結果から外す（純粋関数・テスト対象）。
+export function toCourse(id: string, data: DocumentData): Course | null {
+  if (typeof data.name !== "string" || !data.name) return null;
+  return {
+    ...(data as Course),
+    id,
+    teacher: typeof data.teacher === "string" ? data.teacher : "",
+  };
+}
+
+function toCourses(docs: { id: string; data: () => DocumentData }[]): Course[] {
+  return docs.map((d) => toCourse(d.id, d.data())).filter((c): c is Course => c !== null);
+}
+
 function coursesRef(schoolDomain: string, deptId: string) {
   return collection(db, "schools", schoolDomain, "departments", deptId, "courses");
 }
@@ -55,7 +72,7 @@ export async function fetchCourse(
   schoolDomain: string, deptId: string, courseId: string
 ): Promise<Course | null> {
   const snap = await getDoc(doc(db, "schools", schoolDomain, "departments", deptId, "courses", courseId));
-  return snap.exists() ? ({ ...(snap.data() as Course), id: snap.id }) : null;
+  return snap.exists() ? toCourse(snap.id, snap.data()) : null;
 }
 
 // 講義名・教員名のどちらかにキーワードを含む講義を返す（部分一致）。
@@ -93,7 +110,8 @@ export async function searchCourses(params: CourseSearchParams): Promise<Course[
   for (const d of [...byName.docs, ...(byTeacher?.docs ?? [])]) {
     if (seen.has(d.id)) continue;
     seen.add(d.id);
-    candidates.push({ ...(d.data() as Course), id: d.id });
+    const c = toCourse(d.id, d.data());
+    if (c) candidates.push(c);
   }
 
   const day = params.day ?? null;
@@ -132,8 +150,7 @@ export async function searchCoursesBySlot(params: CourseSlotParams): Promise<Cou
   if (params.period !== null) conds.push(where("period", "==", params.period));
   const snap = await getDocs(query(coursesRef(params.schoolDomain, params.deptId), ...conds, limit(SLOT_SEARCH_LIMIT)));
   const DAY_ORDER = ["月", "火", "水", "木", "金", "土"];
-  return snap.docs
-    .map((d) => ({ ...(d.data() as Course), id: d.id }))
+  return toCourses(snap.docs)
     .sort((a, b) =>
       (DAY_ORDER.indexOf(a.day ?? "") - DAY_ORDER.indexOf(b.day ?? "")) ||
       ((a.period ?? 0) - (b.period ?? 0)) ||
@@ -199,11 +216,15 @@ export interface ConfirmState {
 export async function fetchConfirmState(
   schoolDomain: string, deptId: string, courseId: string, myUid: string
 ): Promise<ConfirmState> {
+  // 件数は集計クエリ（確認が何件あっても読み取り 1 回ぶん）、自分の分は文書 1 件（2026-12-31 点検）。
+  // 以前は確認の文書を全部読んでいた → 確認が多い講義ほど、検索結果に出るたびに読み取りが増えた。
   const col = collection(db, "schools", schoolDomain, "departments", deptId, "courses", courseId, "confirms");
-  const snap = await getDocs(col);
-  const count = snap.size;
-  const mine = snap.docs.some((d) => d.id === myUid);
-  return { count, mine, verifiedByCrowd: count >= CROWD_CONFIRM_THRESHOLD };
+  const [agg, own] = await Promise.all([
+    getCountFromServer(col),
+    getDoc(confirmDoc(schoolDomain, deptId, courseId, myUid)),
+  ]);
+  const count = agg.data().count;
+  return { count, mine: own.exists(), verifiedByCrowd: count >= CROWD_CONFIRM_THRESHOLD };
 }
 
 // 「1人1回」はドキュメントID=uidで構造強制。既に確認済みなら何もしない。
@@ -271,8 +292,26 @@ export async function deleteCourseReview(loc: CourseLoc, uid: string): Promise<v
 }
 
 export async function fetchCourseReviews(loc: CourseLoc): Promise<CourseReviewWithUid[]> {
-  const snap = await getDocs(reviewsRef(loc));
-  return snap.docs.map((d) => ({ ...(d.data() as CourseReview), uid: d.id }));
+  // 1 講義あたり REVIEWS_MAX 件まで（上限なしだと、レビューの多い講義は開くたびに全件ぶんの読み取り）
+  const snap = await getDocs(query(reviewsRef(loc), limit(REVIEWS_MAX)));
+  return snap.docs.map((d) => toReview(d.id, d.data())).filter((r): r is CourseReviewWithUid => r !== null);
+}
+
+export const REVIEWS_MAX = 200;
+
+// レビューの文書 → 画面用。書いた人の値がそのまま入るので、画面に出す項目の形を確かめる（toCourse と同じ理由）。
+// rating・text は規則が見ているが、tags・year・semester・language は見ていない。
+export function toReview(uid: string, data: DocumentData): CourseReviewWithUid | null {
+  if (typeof data.rating !== "number" || !(data.rating >= 1 && data.rating <= 5)) return null;
+  return {
+    ...(data as CourseReview),
+    uid,
+    tags: Array.isArray(data.tags) ? (data.tags.filter((t: unknown) => typeof t === "string") as ReviewTag[]) : [],
+    text: typeof data.text === "string" ? data.text : null,
+    year: typeof data.year === "number" ? data.year : (0 as CourseReview["year"]),
+    semester: (data.semester === "秋" ? "秋" : "春") as CourseReview["semester"],
+    language: (data.language === "ko" ? "ko" : "ja") as CourseReview["language"],
+  };
 }
 
 export interface ReviewAggregate {

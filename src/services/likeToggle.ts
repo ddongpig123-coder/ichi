@@ -1,6 +1,7 @@
 import {
   getDoc,
   increment,
+  type DocumentSnapshot,
   serverTimestamp,
   writeBatch,
   type DocumentReference,
@@ -25,4 +26,27 @@ export async function toggleLikeDoc(
   await batch.commit();
   const updated = await getDoc(targetRef);
   return { liked, likeCount: Math.max(0, (updated.data()?.likeCount ?? 0) as number) };
+}
+
+// コメント一覧のうち、自分がいいね済みのものの id 集合。
+// 🔑 likeCount が 0 のコメントは読まない（2026-12-31 点検）。いいね文書とカウンターは同じバッチで
+//    書くので（上の toggleLikeDoc・規則 isValidLikeCountChange）、0 のコメントに自分のいいね文書は無い。
+//    以前はコメントの数だけ getDoc していた → コメント 100 件の投稿を開くたびに読み取り 100 回。
+//    いいねの付いたコメントは少ないので、ほとんどの投稿で 0〜数回になる。
+// getLike は差し替えられる（テスト用）。
+export async function likedIdsAmong(
+  comments: { id: string; likeCount?: number }[],
+  likeRefOf: (commentId: string) => DocumentReference,
+  getLike: (ref: DocumentReference) => Promise<Pick<DocumentSnapshot, "exists">> = getDoc
+): Promise<Set<string>> {
+  const liked = new Set<string>();
+  await Promise.all(
+    comments
+      .filter((c) => (c.likeCount ?? 0) > 0)
+      .map(async (c) => {
+        const snap = await getLike(likeRefOf(c.id));
+        if (snap.exists()) liked.add(c.id);
+      })
+  );
+  return liked;
 }

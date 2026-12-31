@@ -20,7 +20,7 @@ import {
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
-import { toggleLikeDoc } from "./likeToggle";
+import { likedIdsAmong, toggleLikeDoc } from "./likeToggle";
 import {
   buildPostIndex,
   commitPostWithIndex,
@@ -331,17 +331,11 @@ export async function toggleLoungeCommentLike(
 export async function fetchLikedLoungeCommentIds(
   loungeId: LoungeId,
   postId: string,
-  commentIds: string[],
+  comments: { id: string; likeCount?: number }[],
   uid: string
 ): Promise<Set<string>> {
-  const liked = new Set<string>();
-  await Promise.all(
-    commentIds.map(async (cid) => {
-      const snap = await getDoc(doc(commentLikesCol(loungeId, postId, cid), uid));
-      if (snap.exists()) liked.add(cid);
-    })
-  );
-  return liked;
+  // いいね数 0 のコメントは読まない（likeToggle.likedIdsAmong）
+  return likedIdsAmong(comments, (cid) => doc(commentLikesCol(loungeId, postId, cid), uid));
 }
 
 // ── Likes ──────────────────────────────────────────────

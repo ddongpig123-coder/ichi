@@ -811,6 +811,7 @@ const ja = {
   "messages.photoPreview": "[写真]",
   "messages.blockedMessage": "ブロックしたユーザーのメッセージです",
   "messages.emptyRoom": "メッセージを送ってみましょう",
+  "messages.loadOlder": "以前のメッセージを見る",
   "messages.inputPlaceholder": "メッセージを入力...",
   "messages.sendFailed": "送信に失敗しました",
 
@@ -1765,6 +1766,7 @@ const ko: Record<TranslationKey, string> = {
   "messages.photoPreview": "[사진]",
   "messages.blockedMessage": "차단한 사용자의 쪽지입니다",
   "messages.emptyRoom": "쪽지를 보내 보세요",
+  "messages.loadOlder": "이전 쪽지 보기",
   "messages.inputPlaceholder": "메시지 입력...",
   "messages.sendFailed": "전송에 실패했습니다",
 

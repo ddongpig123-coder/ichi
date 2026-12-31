@@ -49,7 +49,8 @@
     "deploy:web": "node scripts/deploy-web.mjs",
     "deploy:rules": "node scripts/deploy-rules.mjs",
     "deploy:functions": "node scripts/deploy-functions.mjs",
-    "ota": "node scripts/ota.mjs"
+    "ota": "node scripts/ota.mjs",
+    "test": "node --import ./scripts/unit-test/register.mjs --test scripts/unit-test/*.test.mjs"
   },
   "private": true
 }

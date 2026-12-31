@@ -78,3 +78,12 @@ test("computeDailyMetrics: 対象が 0 人なら割合は null", () => {
   assert.equal(m.dauMauPct, null);
   assert.equal(m.d30.pct, null);
 });
+
+test("isMissingIndex: 索引が無いエラーだけを見分ける", async () => {
+  const { isMissingIndex } = await import("../metrics.js");
+  assert.equal(isMissingIndex({ code: 9, message: "9 FAILED_PRECONDITION: The query requires an index" }), true);
+  assert.equal(isMissingIndex(new Error("9 FAILED_PRECONDITION: The query requires a COLLECTION_GROUP_ASC index")), true);
+  assert.equal(isMissingIndex({ code: 7, message: "PERMISSION_DENIED" }), false);
+  assert.equal(isMissingIndex({ code: 14, message: "UNAVAILABLE" }), false);
+  assert.equal(isMissingIndex(null), false);
+});

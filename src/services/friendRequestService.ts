@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -104,9 +105,14 @@ export async function sendFriendRequest(
 }
 
 // ── 受信箱 ────────────────────────────────────────────────
+// 受信箱で一度に読む申請の上限（2026-12-31 点検）。申請は **誰でも・誰にでも・何件でも** 作れる
+// （規則は回数を縛れない。uid は投稿の authorUid から分かる）。上限が無いと、1 人に 10 万件送るだけで
+// その人のアプリが起動のたびに 10 万回の読み取りを払い、友達タブが固まる。
+export const RECEIVED_REQUESTS_MAX = 50;
+
 export async function fetchReceivedRequests(uid: string): Promise<FriendRequestWithSender[]> {
   const snap = await getDocs(
-    query(requestsCol(), where("toUid", "==", uid), where("status", "==", "pending"))
+    query(requestsCol(), where("toUid", "==", uid), where("status", "==", "pending"), limit(RECEIVED_REQUESTS_MAX))
   );
   const requests = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FriendRequest, "id">) }));
   // 送信者の公開プロフィールを結合（申請数は高々数件なので逐次getで十分）
@@ -144,7 +150,7 @@ export function subscribeReceivedRequests(
   uid: string,
   onChange: (requests: FriendRequest[]) => void
 ): () => void {
-  const q = query(requestsCol(), where("toUid", "==", uid), where("status", "==", "pending"));
+  const q = query(requestsCol(), where("toUid", "==", uid), where("status", "==", "pending"), limit(RECEIVED_REQUESTS_MAX));
   return onSnapshot(
     q,
     (snap) => {
