@@ -29,7 +29,7 @@ import {
 import { bandForAdmissionYear, facultyById, facultyFromDept } from "../src/data/facultyMasters";
 import { allocationCoursesFor, allocationGakkaFilter } from "../src/data/allocationIndex";
 import { normalizeSubjectName } from "../src/data/gradAllocationMeijiCommerce";
-import { searchCourses } from "../src/services/courseService";
+import { resolveCourseDataYear, searchCoursesAcrossYears } from "../src/services/courseYearService";
 import { getTimetable, saveTimetableSessions } from "../src/services/timetableService";
 import { getUserProfile } from "../src/services/userService";
 import { loadGradState } from "../src/services/gradRecordService";
@@ -181,6 +181,19 @@ export default function TimetableWizardScreen() {
   const [target, setTarget] = useState(20);
   const [grade, setGrade] = useState(1);
   const [deptId, setDeptId] = useState<string | null>(null); // 自分の学部（講義データの学部 id）
+  // 新年度のシラバスが入るまでは前年度の講義データで代用する（courseYearService）。代用中だけ上に案内を出す
+  const [dataYear, setDataYear] = useState(year);
+  useEffect(() => {
+    setDataYear(year);
+    if (!schoolDomain || !deptId) return;
+    let alive = true;
+    resolveCourseDataYear({ schoolDomain, deptId, year, semester }).then((y) => {
+      if (alive) setDataYear(y);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [schoolDomain, deptId, year, semester]);
   const [gakkaId, setGakkaId] = useState<string | null>(null); // 配当表の学科・コース
   const [candidates, setCandidates] = useState<Course[]>([]);
   const [requiredKeys, setRequiredKeys] = useState<Set<string>>(new Set());
@@ -338,7 +351,7 @@ export default function TimetableWizardScreen() {
         const got = await Promise.all(
           chunk.map(async (s) => {
             try {
-              const search = (dept: string) => searchCourses({ schoolDomain, deptId: dept, keyword: s.name, year, semester });
+              const search = (dept: string) => searchCoursesAcrossYears({ schoolDomain, deptId: dept, keyword: s.name, year, semester });
               let courses = matchCoursesToSubject(s.key, await search(deptId));
               // 自学部に無ければ、学部間共通（外国語など）も探す
               for (const common of commonDeptIds) {
@@ -442,7 +455,7 @@ export default function TimetableWizardScreen() {
     setSearched(true);
     const seq = ++searchSeq.current;
     try {
-      const found = await searchCourses({ schoolDomain, deptId: activeSearchDept, keyword, year, semester });
+      const found = await searchCoursesAcrossYears({ schoolDomain, deptId: activeSearchDept, keyword, year, semester });
       if (seq !== searchSeq.current) return;
       setResults(found);
     } catch (e) {
@@ -685,6 +698,11 @@ export default function TimetableWizardScreen() {
   return (
     <View style={styles.container}>
       <ScreenHeader title={t("wizard.title")} onBack={handleBack} right={<Text style={styles.semesterBadge}>{semesterLabel}</Text>} />
+      {dataYear !== year ? (
+        <Text style={styles.yearNotice}>
+          {t("courseSearch.prevYearNotice").replace("{year}", String(year)).replace("{dataYear}", String(dataYear))}
+        </Text>
+      ) : null}
 
       {/* 進み具合（点 4 つ）＋ いまの質問 */}
       <View style={styles.stepHead}>
@@ -1176,6 +1194,8 @@ function makeStyles(theme: Theme) {
     searchBtn: { height: 40, justifyContent: "center", paddingHorizontal: 16, borderRadius: 8, backgroundColor: theme.primary },
     searchBtnText: { color: "#FFFFFF", fontWeight: "600" },
     notice: { fontSize: 13, color: theme.primary, paddingHorizontal: 16, paddingBottom: 8 },
+    // 新年度のシラバスが入るまで前年度のデータで代用しているときの案内
+    yearNotice: { fontSize: 12, color: theme.textSecondary, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 8, lineHeight: 18 },
 
     searchResults: { borderTopWidth: 1, borderColor: theme.border },
     resultRow: {

@@ -903,6 +903,7 @@ const ja = {
   "courseSearch.departmentLabel": "学部",
   // 講義データがまだ入っていない学校（1.1 S2）。対応校は順次増やす。
   "courseSearch.schoolNotReady": "この大学の講義データはまだ準備中です。対応でき次第お知らせします。",
+  "courseSearch.prevYearNotice": "{year}年度のシラバスはまだ公開前のため、{dataYear}年度の授業を表示しています。曜日・時限・教員は変わることがあります。",
   "courseSearch.departmentPlaceholder": "学部を選択",
   "courseSearch.keywordPlaceholder": "講義名・教員名で検索...",
   "courseSearch.search": "検索",
@@ -1855,6 +1856,7 @@ const ko: Record<TranslationKey, string> = {
   "courseSearch.departmentLabel": "학부",
   // 강의 데이터가 아직 없는 학교(1.1 S2). 대응 학교는 순차 확대.
   "courseSearch.schoolNotReady": "이 대학의 강의 데이터는 아직 준비 중이에요. 준비되는 대로 알려드릴게요.",
+  "courseSearch.prevYearNotice": "{year}년도 시라버스가 아직 공개 전이라 {dataYear}년도 수업을 보여 주고 있어요. 요일·교시·교수는 바뀔 수 있어요.",
   "courseSearch.departmentPlaceholder": "학부 선택",
   "courseSearch.keywordPlaceholder": "강의명·교수명으로 검색...",
   "courseSearch.search": "검색",
