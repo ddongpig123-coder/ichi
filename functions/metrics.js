@@ -80,3 +80,9 @@ export function computeDailyMetrics({ day, activeByDay, createdDayByUid, operato
     d30w: { cohort: cohortW.length, retained: d30wRetained, pct: pct(d30wRetained, cohortW.length) },
   };
 }
+
+// Firestore の「索引が無い」エラー（gRPC の FAILED_PRECONDITION = 9）か。
+// これ以外のエラー（権限・一時的な障害）で全件読みに切り替えないために見分ける
+export function isMissingIndex(e) {
+  return e?.code === 9 || e?.code === "failed-precondition" || /FAILED_PRECONDITION/.test(String(e?.message ?? ""));
+}

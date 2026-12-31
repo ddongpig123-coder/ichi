@@ -149,7 +149,7 @@ export default function LoungePostDetailScreen() {
     const c = await fetchLoungeComments(loungeId as LoungeId, postId);
     setComments(c);
     if (user && c.length) {
-      fetchLikedLoungeCommentIds(loungeId as LoungeId, postId, c.map((x) => x.id), user.uid)
+      fetchLikedLoungeCommentIds(loungeId as LoungeId, postId, c, user.uid)
         .then(setLikedComments)
         .catch(() => {});
     }

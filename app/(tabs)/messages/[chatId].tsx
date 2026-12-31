@@ -18,7 +18,7 @@ import { useBlock } from "../../../src/contexts/BlockContext";
 import { useNotifications } from "../../../src/contexts/NotificationsContext";
 import { useI18n } from "../../../src/contexts/I18nContext";
 import ModerationMenu from "../../../src/components/common/ModerationMenu";
-import { sendMessage, subscribeToMessages } from "../../../src/services/chatService";
+import { MESSAGE_PAGE, sendMessage, subscribeToMessages } from "../../../src/services/chatService";
 import { findBannedWords } from "../../../src/utils/contentFilter";
 import BannedWordWarning from "../../../src/components/common/BannedWordWarning";
 import { notify } from "../../../src/utils/dialog";
@@ -90,15 +90,20 @@ export default function ChatRoomScreen() {
     return () => sub.remove();
   }, []);
 
+  // 購読するのは新しい順に msgLimit 件だけ（chatService.MESSAGE_PAGE）。「以前のメッセージを見る」で増やす
+  const [msgLimit, setMsgLimit] = useState(MESSAGE_PAGE);
+  const loadingOlder = useRef(false);
   useEffect(() => {
     if (!chatId) return;
     const unsub = subscribeToMessages(chatId, (msgs) => {
       setMessages(msgs);
       markChatAsRead(chatId); // 開いている間に届いた分も既読にする
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
-    });
+      // 古い分を読み足したときは一番下へ飛ばさない（読んでいた位置から離れてしまう）
+      if (loadingOlder.current) loadingOlder.current = false;
+      else setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
+    }, msgLimit);
     return unsub;
-  }, [chatId]);
+  }, [chatId, msgLimit]);
 
   // 禁止語を含むメッセージは送れない（2026-11-02、App Store 指針 1.2 対応で掲示板と同じ扱いに統一）
   const [bannedWords, setBannedWords] = useState<string[]>([]);
@@ -221,6 +226,16 @@ export default function ChatRoomScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         renderItem={renderMessage}
+        ListHeaderComponent={
+          messages.length >= msgLimit ? (
+            <TouchableOpacity
+              style={{ alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 }}
+              onPress={() => { loadingOlder.current = true; setMsgLimit((n) => n + MESSAGE_PAGE); }}
+            >
+              <Text style={{ color: theme.primary, fontSize: 13 }}>{t("messages.loadOlder")}</Text>
+            </TouchableOpacity>
+          ) : null
+        }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={styles.emptyText}>{t("messages.emptyRoom")}</Text>

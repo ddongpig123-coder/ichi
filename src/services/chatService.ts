@@ -1,6 +1,5 @@
 import {
   collection,
-  addDoc,
   getDocs,
   getDoc,
   setDoc,
@@ -8,11 +7,14 @@ import {
   query,
   where,
   limit,
+  limitToLast,
+  writeBatch,
   onSnapshot,
   orderBy,
   serverTimestamp,
   updateDoc,
   Timestamp,
+  type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
@@ -34,12 +36,20 @@ function toMsMap(val: unknown): Record<string, number> | undefined {
 
 // チャット文書 → ChatRoom（時刻は全部 ms に正規化してから画面に渡す）
 function mapChat(d: QueryDocumentSnapshot): ChatRoom {
-  const data = d.data();
+  return toChatRoom(d.id, d.data());
+}
+
+// 純粋関数（テスト対象）。部屋の文書は **相手が作れる**（規則は participants の形しか見ない）ので、
+// 画面にそのまま出す値は形を確かめる。
+export function toChatRoom(id: string, data: DocumentData): ChatRoom {
   return {
-    id: d.id,
+    id,
     ...(data as Omit<ChatRoom, "id">),
     // 一覧の文面は参加者が書く値。文字列でなければ空にする（<Text> に物を渡すと一覧ごと落ちる）
     lastMessage: typeof data.lastMessage === "string" ? data.lastMessage : "",
+    // 部屋を作るときに相手が入れる値（2026-12-31 点検）。以前はそのまま <Text> に渡していたので、
+    // 文字列でない値で部屋を作られると、作られた側のメッセージ一覧が開くたびに落ちた（部屋は消せない）
+    relatedPostTitle: typeof data.relatedPostTitle === "string" ? data.relatedPostTitle.slice(0, 100) : "",
     lastRead: toMsMap(data.lastRead),
     lastMessageAt: toMs(data.lastMessageAt),
     createdAt: toMs(data.createdAt),
@@ -91,26 +101,40 @@ export async function sendMessage(
   text: string,
   images: string[] = []
 ): Promise<void> {
-  await addDoc(messagesCol(chatRoomId), {
+  // メッセージ本体と部屋の「最後のメッセージ」を 1 つのバッチで書く（2026-12-31 点検）。
+  // 以前は 2 回に分けていたので、2 回目だけ失敗すると「届いているのに一覧に出ない・未読が付かない」が残った。
+  const batch = writeBatch(db);
+  batch.set(doc(messagesCol(chatRoomId)), {
     senderUid,
     text,
     ...(images.length ? { images } : {}),
     createdAt: serverTimestamp(),
   });
-  // 一覧の「最後のメッセージ」: 写真だけなら「[写真]」（一覧は日本語固定の表示）
-  const preview = text || (images.length ? "[写真]" : "");
-  await updateDoc(doc(chatsCol(), chatRoomId), {
-    lastMessage: preview.length > 40 ? preview.slice(0, 40) + "…" : preview,
+  batch.update(doc(chatsCol(), chatRoomId), {
+    lastMessage: messagePreview(text, images.length),
     lastMessageAt: serverTimestamp(),
     lastSenderUid: senderUid, // 未読バッジ判定（自分が送ったものは未読にしない）
   });
+  await batch.commit();
 }
+
+// 一覧の「最後のメッセージ」: 写真だけなら「[写真]」（一覧は日本語固定の表示）。40 字で切る
+export function messagePreview(text: string, imageCount: number): string {
+  const preview = text || (imageCount ? "[写真]" : "");
+  return preview.length > 40 ? preview.slice(0, 40) + "…" : preview;
+}
+
+// メッセージ画面が一度に購読する件数（新しい順に N 件）。
+// 以前は部屋の全メッセージを購読していた → 長く続いた部屋は開くたびに全件ぶんの読み取り（2,000 通なら 2,000 回）。
+// 画面の「以前のメッセージを見る」で MESSAGE_PAGE ずつ増やす。
+export const MESSAGE_PAGE = 100;
 
 export function subscribeToMessages(
   chatRoomId: string,
-  callback: (messages: ChatMessage[]) => void
+  callback: (messages: ChatMessage[]) => void,
+  max: number = MESSAGE_PAGE
 ): () => void {
-  const q = query(messagesCol(chatRoomId), orderBy("createdAt", "asc"));
+  const q = query(messagesCol(chatRoomId), orderBy("createdAt", "asc"), limitToLast(max));
   return onSnapshot(q, (snap) => {
     const messages: ChatMessage[] = snap.docs.map((d) => ({
       id: d.id,

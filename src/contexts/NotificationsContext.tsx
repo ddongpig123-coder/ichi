@@ -54,15 +54,21 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   // ref ではなく state。ref だとロード完了が再レンダーを起こさず、
   // 下の newCommentKeys(useMemo) と refreshMyPosts の初回シードが取り残される。
   const [seenLoaded, setSeenLoaded] = useState(false);
+  // refreshMyPosts の中では ref で読む（2026-12-31 点検）。state を依存に入れていたので、起動のたびに
+  // 「学校の確定」と「既読数の読み込み完了」で 2 回走り、掲示板の数（≒19）のクエリが毎回 2 倍出ていた。
+  const seenLoadedRef = useRef(false);
+  // 既読数の読み込みより先に取得が終わったとき、初回の「現在値で初期化」をあとで行うための印
+  const [seedTick, setSeedTick] = useState(0);
 
   // ── 既読コメント数のロード ──
   useEffect(() => {
     AsyncStorage.getItem(SEEN_KEY)
       .then((raw) => {
         if (raw) setSeen(JSON.parse(raw));
-        setSeenLoaded(true);
       })
-      .catch(() => {
+      .catch(() => {})
+      .finally(() => {
+        seenLoadedRef.current = true;
         setSeenLoaded(true);
       });
   }, []);
@@ -105,19 +111,25 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     if (!posts) return;
     setMyPosts(posts);
 
-    // 初回（保存が空）のときは現在値で初期化して過去分を新着扱いしない
-    if (seenLoaded) {
-      setSeen((prev) => {
-        if (Object.keys(prev).length > 0) return prev;
-        const init: Record<string, number> = {};
-        posts.forEach((p) => {
-          init[myPostKey(p.kind, p.boardId, p.id)] = p.commentCount ?? 0;
-        });
-        AsyncStorage.setItem(SEEN_KEY, JSON.stringify(init)).catch(() => {});
-        return init;
+    setSeedTick((n) => n + 1);
+  }, [user, schoolDomain, schoolReady]);
+
+  // 初回（保存が空）のときは現在値で初期化して過去分を新着扱いしない。
+  // 取得と「既読数の読み込み」のどちらが先に終わっても、両方そろった時点で 1 回だけ行う（再取得はしない）。
+  useEffect(() => {
+    if (!seenLoaded || seedTick === 0) return;
+    setSeen((prev) => {
+      if (Object.keys(prev).length > 0) return prev;
+      const init: Record<string, number> = {};
+      myPosts.forEach((p) => {
+        init[myPostKey(p.kind, p.boardId, p.id)] = p.commentCount ?? 0;
       });
-    }
-  }, [user, schoolDomain, schoolReady, seenLoaded]);
+      if (Object.keys(init).length === 0) return prev;
+      AsyncStorage.setItem(SEEN_KEY, JSON.stringify(init)).catch(() => {});
+      return init;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seenLoaded, seedTick]);
 
   useEffect(() => {
     refreshMyPosts();
