@@ -68,6 +68,7 @@ const HOSEI: Department[] = [
   { id: "gendaifukushi", nameJa: "現代福祉学部", nameKo: "현대복지학부" },
   { id: "careerdesign", nameJa: "キャリアデザイン学部", nameKo: "커리어디자인학부" },
   { id: "edn", nameJa: "デザイン工学部", nameKo: "디자인공학부" },
+  { id: "riko", nameJa: "理工学部", nameKo: "이공학부" },
   { id: "seimei", nameJa: "生命科学部", nameKo: "생명과학부" },
   { id: "gis", nameJa: "グローバル教養学部", nameKo: "글로벌교양학부(GIS)" },
   { id: "sports", nameJa: "スポーツ健康学部", nameKo: "스포츠건강학부" },
