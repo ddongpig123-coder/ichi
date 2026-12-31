@@ -34,16 +34,10 @@
     },
     "beta": {
       "extends": "production",
-      "channel": "beta",
-      "env": {
-        "APP_VERSION_OVERRIDE": "1.2.0"
-      }
+      "channel": "beta"
     },
     "release": {
-      "extends": "production",
-      "env": {
-        "APP_VERSION_OVERRIDE": "1.2.0"
-      }
+      "extends": "production"
     }
   },
   "submit": {

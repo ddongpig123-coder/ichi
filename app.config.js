@@ -15,7 +15,9 @@
 //    2026-11-20 1.1.0 公開 → app.json を 1.1.0 にし、eas.json の上書きは外した（RELEASE-PLAN §4-2 ②）。
 //    2026-12-05 1.1.1 公開 → app.json を 1.1.1 にし、release の上書き（1.1.1）を外した（同じ手順）。
 //    2026-12-13 1.2.0 準備 → eas.json の beta・release に APP_VERSION_OVERRIDE=1.2.0 を戻した（ota.mjs BETA_VERSION も 1.2.0）。
-//    1.2.0 公開の日に app.json を 1.2.0 にし、この上書きを外す（同じ手順）。
+//    2026-12-31 1.2.0 公開の後始末（iOS 12/23 公開・Android バージョンコード 8 公開）→ app.json を 1.2.0 にし、
+//    beta・release の上書き（1.2.0）を外した（同じ手順）。
+//    次の版の試験版を作るときは eas.json の beta・release に env APP_VERSION_OVERRIDE=<次の版> を戻す（ota.mjs の BETA_VERSION も）
 const fs = require("node:fs");
 
 module.exports = ({ config }) => {

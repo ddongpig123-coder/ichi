@@ -16,7 +16,7 @@
 - 저장소는 공개 — 개인정보·키·받은 PDF·`scripts/output/` 을 커밋하지 않는다.
 - **robots.txt·봇 차단을 존중한다.** 법정대·도요대 시라버스는 스크립트로 긁지 않고, **Cowork(Claude in Chrome)가 브라우저로 사람 속도(페이지당 6초 이상)로 읽어 TSV 로 저장**한다.
   이 클라우드 세션은 준희의 크롬을 못 본다 → 브라우저 일은 Cowork 프롬프트를 써 준다.
-- OTA 확인(준희가 올린 뒤 Claude 가): `curl -s https://u.expo.dev/d57937dd-576b-4174-a2c0-96e918a7bca9 -H "expo-runtime-version: 1.1.1" -H "expo-channel-name: production" -H "expo-platform: ios" -H "accept: multipart/mixed" -H "expo-protocol-version: 1"` 의 `createdAt`. OTA 는 메시지 필수: `npm run ota -- "메시지"`.
+- OTA 확인(준희가 올린 뒤 Claude 가): `curl -s https://u.expo.dev/d57937dd-576b-4174-a2c0-96e918a7bca9 -H "expo-runtime-version: 1.2.0" -H "expo-channel-name: production" -H "expo-platform: ios" -H "accept: multipart/mixed" -H "expo-protocol-version: 1"` 의 `createdAt`. OTA 는 메시지 필수: `npm run ota -- "메시지"`.
 
 ## 2. 최근에 끝난 것 (12/05 ~ 12/07)
 
@@ -32,6 +32,7 @@
 
 ## 3-0. 1.2.0 스토어 제출 상태 (2026-12-23, 준희 12/24 출국)
 
+- 🎉 **12/31 확인: 양쪽 공개**(iOS 공개일 12/23 · Play 공개 페이지에 1.2.0 출시 노트) → §4-2 마무리 = `STORE_LATEST` 1.2.0 → 1.1.1 마지막 OTA → `app.json` 1.2.0. 순서·명령은 [MY-TASKS 맨 위 블록](MY-TASKS.md). 아래는 제출 때 기록.
 - **iOS**: 12/23 16:44 JST 심사 제출 → 「심사 대기 중」. 버전 1.2.0 · 빌드 14 · 새 기능 문구 ja/ko/en · **자동 출시**(승인되면 바로 공개).
   앱 개인정보에 「사용 데이터 › 제품 상호 작용」(분석 · 신원 연결 · 추적 아님) 추가·게시 끝. 스크린샷 순서(STORE-1.2.0 §A-3-2)는 안 바꿨다.
 - **Android**: 12/23 16:41 JST 내부 테스트에 「7 (1.2.0)」 게시(출시 노트 ja/ko/en). **프로덕션 제출은 아직** —
