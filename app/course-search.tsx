@@ -24,18 +24,21 @@ import {
   orderDepartments,
 } from "../src/data/departments";
 import {
-  searchCourses,
   COURSE_SEARCH_MIN_CHARS,
   contributeCourse,
   confirmCourse,
   fetchConfirmState,
   CROWD_CONFIRM_THRESHOLD,
   type ConfirmState,
-  searchCoursesBySlot,
   SLOT_SEARCH_LIMIT,
   fetchReviewStats,
   type ReviewStats,
 } from "../src/services/courseService";
+import {
+  resolveCourseDataYear,
+  searchCoursesAcrossYears,
+  searchCoursesBySlotAcrossYears,
+} from "../src/services/courseYearService";
 import { useFriends } from "../src/contexts/FriendsContext";
 import { useFriendSessions, friendsTakingCourse } from "../src/hooks/useFriendSessions";
 import { dayLabel } from "../src/i18n/translations";
@@ -141,6 +144,20 @@ export default function CourseSearchScreen() {
   useEffect(() => {
     if (myDept && !paramDept) setDeptId((cur) => cur ?? myDept.id);
   }, [myDept, paramDept]);
+  // 新年度のシラバスが入るまでは前年度の講義データで代用する（courseYearService）。
+  // 代用しているあいだだけ、画面の上に「○年度の授業を表示しています」と出す。
+  const [dataYear, setDataYear] = useState(year);
+  useEffect(() => {
+    setDataYear(year);
+    if (!schoolDomain || !deptId) return;
+    let alive = true;
+    resolveCourseDataYear({ schoolDomain, deptId, year, semester }).then((y) => {
+      if (alive) setDataYear(y);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [schoolDomain, deptId, year, semester]);
   const [keyword, setKeyword] = useState("");
   const [results, setResults] = useState<Course[]>([]);
   // 曜日・時限で絞る / 探す（S7 / I-2）。もう一度押すと解除
@@ -196,9 +213,10 @@ export default function CourseSearchScreen() {
     const seq = ++searchSeq.current;
     try {
       // 語があれば語で探して曜日・時限で絞る。語が無ければ曜日・時限そのもので探す
+      // その年度の公式データがまだ無いあいだは前年度のデータも引く（courseYearService）
       const found = bySlot
-        ? await searchCoursesBySlot({ schoolDomain, deptId, year, semester, day: slotDay, period: slotPeriod })
-        : await searchCourses({ schoolDomain, deptId, keyword: kw, year, semester, day: slotDay, period: slotPeriod });
+        ? await searchCoursesBySlotAcrossYears({ schoolDomain, deptId, year, semester, day: slotDay, period: slotPeriod })
+        : await searchCoursesAcrossYears({ schoolDomain, deptId, keyword: kw, year, semester, day: slotDay, period: slotPeriod });
       if (seq !== searchSeq.current) return;
       setResults(found);
       if (bySlot && found.length >= SLOT_SEARCH_LIMIT) setNotice(t("courseSearch.slotLimit"));
@@ -393,6 +411,11 @@ export default function CourseSearchScreen() {
   return (
     <View style={styles.container}>
       <ScreenHeader title={t("courseSearch.title")} right={<Text style={styles.semesterBadge}>{`${year} ${semester === "春" ? t("timetable.springSemester") : t("timetable.fallSemester")}`}</Text>} />
+      {dataYear !== year ? (
+        <Text style={styles.yearNotice}>
+          {t("courseSearch.prevYearNotice").replace("{year}", String(year)).replace("{dataYear}", String(dataYear))}
+        </Text>
+      ) : null}
 
       <Text style={styles.sectionLabel}>{t("courseSearch.departmentLabel")}</Text>
       {!deptReady ? (
@@ -669,6 +692,15 @@ function makeStyles(theme: Theme) {
     // flexShrink:0 は逆向きの潰れ対策 — 検索結果が入って縦が足りなくなると、
     // 高さ指定の無いこのビューが縮められて学部チップが潰れて見えていた。
     deptScroll: { flexGrow: 0, flexShrink: 0 },
+    // 新年度のシラバスが入るまで前年度のデータで代用しているときの案内
+    yearNotice: {
+      fontSize: 12,
+      color: theme.textSecondary,
+      paddingHorizontal: 16,
+      paddingTop: 2,
+      paddingBottom: 8,
+      lineHeight: 18,
+    },
     // 講義データ未投入の学校に出す案内（学部チップの代わり）
     deptEmpty: {
       fontSize: 13,
